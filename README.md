@@ -6,6 +6,9 @@ The app started in FlutterFlow and has been migrated to a plain Flutter
 codebase. It no longer depends on FlutterFlow tooling, packages or hosting;
 edit the code here directly.
 
+Product and engineering documentation (features, org structure, roles, app
+flow, billing, architecture, roadmap) lives in [docs/](docs/README.md).
+
 ## Getting started
 
 Requires the Flutter **stable** channel (Dart 3).

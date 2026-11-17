@@ -1,0 +1,138 @@
+# Org structure engine
+
+Each domain (denomination) defines its own org levels. Content, statistics, SMS
+sender names, roles and admin panels all follow that structure automatically.
+The engine is fully data-driven, so a new denomination's structure needs no
+code change.
+
+## Examples
+
+**KLPT (Tanzania)**
+
+| Level | Label | Notes |
+| --- | --- | --- |
+| 0 (highest) | National | Executives and national committees |
+| 1 | Province | Province bishop and province committees |
+| 2 (local church) | Church | Parish (well established) or Branch (depends on a Parish). Senior pastor, elders, departments |
+| 3 (lowest) | Cell | Cell leader and members (home gatherings) |
+
+**TAG**
+
+| Level | Label |
+| --- | --- |
+| 0 | National |
+| 1 | Region |
+| 2 | Province |
+| 3 | Section |
+| 4 (local church) | Local church |
+| 5 (lowest) | Zone |
+
+## Defining levels
+
+A domain admin creates levels in order. Level `0` is always the highest
+(national or root), and the number grows going down. A higher `level_num` is
+subordinate to a lower one. The ordering decides who can see and approve what.
+
+| Field | Meaning |
+| --- | --- |
+| `level_num` | Integer position, `0` = highest. Unique per domain. |
+| `label` | Custom name ("Province", "Diocese", "Section"). |
+| `is_local_church_level` | Marks the level where individual churches and their members live. Exactly one per domain. |
+| `is_lowest_level` | Marks the leaf level (cells, zones). |
+| `parent_level_num` | The level directly above. Used to walk the hierarchy. |
+| `sms_provider_id` | Optional per-level SMS override (FK to `sms_providers`). |
+
+```sql
+-- KLPT domain levels
+(0, 'National', is_local=false, is_lowest=false)
+(1, 'Province', is_local=false, is_lowest=false)
+(2, 'Church',   is_local=true,  is_lowest=false)
+(3, 'Cell',     is_local=false, is_lowest=true)
+```
+
+Rules:
+
+- Levels between `0` and the local church level are administrative (Region, Province, Section and so on).
+- Levels above the local church have **no individual member registration**. They are organisational nodes with admin roles and content only.
+- The hierarchy uses self-referencing `parent_id` UUID foreign keys and is walked with recursive CTEs (see [data-model.md](data-model.md#org-hierarchy-via-self-referencing-foreign-keys)).
+
+## What each level owns
+
+| Area | Behaviour |
+| --- | --- |
+| Statistics | Member counts, attendance, evangelism, engagement for the level, aggregated from every level below. |
+| Content publishing | Sermons, news, events, WOD and announcements start at a level and broadcast to it. Publishing upward needs approval. |
+| SMS sender identity | Each level has its own sender name ("KLPT National", "Province Dar", "City Church"). The domain admin sets the domain provider, and level admins can override it for their level. |
+| Admin panel | A level admin manages roles, members and content for their level without seeing other branches. |
+| Leadership | A top leadership body plus departments, groups and committees. See [leadership.md](leadership.md). |
+| Evangelism programmes | Programmes at a level receive conversions from lower levels. The domain admin can override the platform's evangelism categories. |
+
+## Local church configuration: statuses and parent churches
+
+These are two **independent, optional** features. Both are off by default, and
+the domain admin turns each on separately in Domain Settings → Local Church
+Configuration. Any combination is valid.
+
+### Feature 1: church statuses
+
+- Off by default. When it is off, all local churches are equal.
+- When it is enabled, the domain admin defines **at least two** statuses, each with a label, description, colour and sort order. Examples: Parish / Branch; Cathedral / Station / Outreach; Main church / Satellite / Plant.
+- The status becomes a **required** field on every local church. A church without one is flagged incomplete. Existing churches start with no status until the admin sets one.
+- Renaming a status updates every church that uses it. A status cannot be deleted while any church uses it.
+- Disabling the feature hides the labels without deleting them, and re-enabling restores them.
+- The status is set from Church profile → Edit → Status by the domain admin or church admin. It shows as a badge in the church directory, on the member's church profile and in admin dashboards. Every change is audited.
+
+### Feature 2: parent church
+
+- Off by default. When it is off, every local church sits directly under its province or section.
+- When it is enabled, any church can **optionally** have one parent church (from a searchable dropdown of domain churches).
+- A church has at most one parent but can parent many. It cannot be its own parent, and circular parenting is blocked.
+- The domain admin can change or remove a parent at any time. Changes are audited.
+
+What parenting enables (each item is configurable per domain):
+
+- **Statistics:** the parent's admin can see the child church's statistics.
+- **Content inheritance:** the child can receive Sermons, WOD, News, Events and Library from the parent. The domain chooses which types can be inherited, then each child church admin toggles each type on or off. Inherited items show "From [parent name]". They add to the child's own content and never replace it. If both churches publish for the same date or topic, the child's item wins.
+- **Pastoral oversight:** the parent's admin is notified about child activity, such as new members or attendance drops.
+
+### Combining the two
+
+| Status | Parent | When to use it | Example |
+| --- | --- | --- | --- |
+| Off | Off | Flat and equal | Small denomination of fully established churches |
+| On | Off | Classification for reporting only | Churches grouped by size or maturity, all reporting to their province |
+| Off | On | Mentoring relationships without formal labels | Established churches mentor newer ones |
+| On | On | Formal labels, some of which imply a parent | KLPT: Parish (no parent) and Branch (parent Parish required) |
+
+When both are on, each status carries `parent_required`. Assigning a status with
+`parent_required = true` makes the parent field mandatory.
+
+```sql
+-- domain_church_config (per domain)
+use_church_status boolean DEFAULT false
+use_parent_church boolean DEFAULT false
+
+-- church_statuses (domain-defined)
+id, domain_id, label, description, colour_hex, sort_order,
+parent_required boolean DEFAULT false
+
+-- churches (local church level)
+church_status_id uuid FK → church_statuses (nullable)
+parent_church_id uuid FK → churches       (nullable)
+inherit_content  jsonb                    -- {sermons:true, news:true, ...}
+```
+
+## Level re-parenting
+
+Denominations reorganise: a province splits, or a section moves to another
+region. The domain admin can move any level node **above the local church**
+under a different parent node.
+
+- Path: Org Structure → select the node → Edit → Change parent. Alternatively, create a new node and move child nodes to it one at a time or in bulk.
+- The new parent must be at `level_num - 1`. Levels cannot be skipped.
+- A node cannot move under itself or one of its descendants. The new parent must be in the same domain.
+- **Domain admin only.** Level admins cannot re-parent.
+- A confirmation dialog lists every affected sub-node before the move.
+- Member data, statistics and content associations update automatically. **Historical statistics stay attributed to the original node** for the period before the change.
+- The audit log records what moved, who moved it, when, and the previous parent.
+- Local churches are not re-parented. They move by church transfer.
