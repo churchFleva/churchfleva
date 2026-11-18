@@ -48,9 +48,10 @@ Header: avatar, name, church and verified badge, then search.
 ### Path 1: new user
 
 Splash → Language (English or Kiswahili) → Sign in or sign up (phone with
-`+255` by default and "Send OTP", or Google, or Email; "Have an account? Sign
-in") → OTP (valid 10 minutes, resend timer) → Profile setup (photo, full name,
-DOB, gender) → Find church (Search, Nearby or QR tabs, with distance and
+`+255` by default or email, plus a password; or Google; or Apple; "Have an
+account? Sign in") → OTP to verify the phone or email, once, at sign-up (valid
+10 minutes, resend timer) → Profile setup (photo, full name, DOB, gender) →
+Find church (Search, Nearby or QR tabs, with distance and
 verified badge) → Pending ("Request sent… browse public content") → Verified
 ("You're a member!" → Home).
 
@@ -59,7 +60,9 @@ otherwise English. Users can always change it later.
 
 ### Path 2: returning user
 
-Sign in, then Home. The language, theme and other preferences stored in the
+Sign in with phone or email and password, Google, or Apple, then Home. No OTP
+is needed after the first verification. A forgotten password is reset with an
+OTP to the verified phone or email. The language, theme and other preferences stored in the
 profile are restored on any new device.
 
 ### Path 3: guest
@@ -152,7 +155,7 @@ member's `preferred_locale`.
 ### New member, first Sunday (SDLC v3)
 
 1. Download the app. Splash (ChurchFleva or the white-label logo) → language → "Join a church". About 5 seconds.
-2. Phone number → SMS OTP → name and optional photo, in under 60 seconds. Google one-tap also works. **No password, ever.**
+2. Phone number and password → SMS OTP (verifies the number, once) → name and optional photo, in under 60 seconds. Google and Apple one-tap also work. (SDLC v3 said "no password, ever"; superseded, see [open-questions.md](open-questions.md) #15.)
 3. Discover the church by search, QR on the notice board, or Near me (map).
 4. Waiting room: "A leader at [Church] will verify you shortly." Guest content is available straight away, plus an onboarding checklist teaser.
 5. Verified: push and banner "Welcome to [Church] family! ✓", a confetti animation, and the checklist: complete profile → join a cell → follow your pastor → attend your first event.

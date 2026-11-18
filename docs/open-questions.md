@@ -26,6 +26,7 @@ When an item is settled, record the decision here and update the topic doc.
 | 12 | Transfer of member roles | "Old roles cleared, verified status retained" | "Source roles cleared on acceptance" | Same, and the target admin assigns cell and department | Consistent. Listed here only because of #3. |
 | 13 | Mobile tooling | "FlutterFlow + Flutter" | — | "FlutterFlow for UI screens" | **Superseded.** The repo moved to plain Flutter (commit `b2dc053`). |
 | 14 | Monthly billing invoice | "Billed every 30 days" and "invoice generated on the 1st of each month" | — | — | Decide: calendar month or 30-day cycle from the start date |
+| 15 | Passwords and sign-in methods | — | Phone OTP, Google or Email | "No password, ever": phone OTP or Google one-tap | **Decided (November 2026):** accounts have a password. OTP is only for the first verification of the phone number or email (and for password reset). Sign-in is phone or email plus password, Google, or Apple. Sign in with Apple is also required by the App Store because Google sign-in is offered. |
 
 ## Gaps inside the documents
 
