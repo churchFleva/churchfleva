@@ -4,8 +4,9 @@ import '/app/app.dart';
 import '/app/config.dart';
 import '/app/router.dart';
 import '/app/theme.dart';
+import '/onboarding/onboarding_routes.dart';
+import '/routes/authentication_route.dart';
 import '/routes/complete_profile_route.dart';
-import '/routes/splash_route.dart';
 import '/widgets/home_page.dart';
 
 class HomeRoute extends StatelessWidget {
@@ -16,6 +17,12 @@ class HomeRoute extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Screens that don't exist yet say so instead of opening something else.
+    Future<void> comingSoon(String what) async =>
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$what is coming soon')),
+        );
+
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
@@ -34,17 +41,18 @@ class HomeRoute extends StatelessWidget {
             salutation: 'Shalom',
             onNavigateDrawer: () async {},
             onNavigateNotifications: () async {},
-            onNavigateAuth: () async {},
-            onNavigateCompleteProfile: () async {},
-            onNavigateJoinChurch: () async {},
+            onNavigateAuth: () async =>
+                context.goNamed(AuthenticationRoute.routeName),
+            onNavigateCompleteProfile: () async =>
+                context.pushNamed(CompleteProfileRoute.routeName),
+            onNavigateJoinChurch: () async =>
+                context.pushNamed(OnbRoutes.findChurch),
             onNavigateSermonDetail: (sermonId) async {},
             onNavigateSermonsAll: () async {},
             onNavigateEventDetail: (eventId) async {},
             onNavigateEventsAll: () async {},
             onNavigateNewsAll: () async {},
-            onNavigateDirectory: () async {
-              context.pushNamed(CompleteProfileRoute.routeName);
-            },
+            onNavigateDirectory: () => comingSoon('Directory'),
             onNavigateEvangelism: () async {},
             onNavigateQuiz: () async {},
             onNavigateLibrary: () async {},
@@ -53,16 +61,10 @@ class HomeRoute extends StatelessWidget {
             onNavigateAdmin: () async {},
             onNavigateWod: () async {},
             onShareWord: (text) async {},
-            onNavigateHome: () async {
-              context.pushNamed(HomeRoute.routeName);
-            },
-            onNavigateCommunity: () async {
-              context.pushNamed(SplashRoute.routeName);
-            },
+            onNavigateHome: () async {},
+            onNavigateCommunity: () => comingSoon('Community'),
             onNavigateChat: () async {},
-            onNavigateProfile: () async {
-              context.pushNamed(HomeRoute.routeName);
-            },
+            onNavigateProfile: () => comingSoon('Profile'),
             onNavigateNotificationSettings: () async {},
             onNavigatePrivacyPolicy: () async {},
             onNavigateSupport: () async {},

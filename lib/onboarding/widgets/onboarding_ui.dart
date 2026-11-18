@@ -1,0 +1,963 @@
+import 'package:flutter/material.dart';
+
+import '../l10n.dart';
+import '../models.dart';
+import '../onboarding_session.dart';
+
+/// Colour tokens for the onboarding screens, readable in light and dark.
+class OnbColors {
+  const OnbColors._({
+    required this.bg,
+    required this.surface,
+    required this.surfaceAlt,
+    required this.line,
+    required this.text,
+    required this.muted,
+    required this.primary,
+    required this.onPrimary,
+    required this.accent,
+    required this.warn,
+    required this.danger,
+    required this.isDark,
+  });
+
+  final Color bg;
+  final Color surface;
+  final Color surfaceAlt;
+  final Color line;
+  final Color text;
+  final Color muted;
+  final Color primary;
+  final Color onPrimary;
+  final Color accent;
+  final Color warn;
+  final Color danger;
+  final bool isDark;
+
+  static const _light = OnbColors._(
+    bg: Color(0xFFF6FAFB),
+    surface: Colors.white,
+    surfaceAlt: Color(0xFFEDF7FA),
+    line: Color(0xFFE2E8F0),
+    text: Color(0xFF0F172A),
+    muted: Color(0xFF64748B),
+    primary: Color(0xFF094859),
+    onPrimary: Colors.white,
+    accent: Color(0xFF0A841F),
+    warn: Color(0xFFB45309),
+    danger: Color(0xFFDC2626),
+    isDark: false,
+  );
+
+  // Brand teal lifted for dark surfaces (the deep #094859 disappears there).
+  static const _dark = OnbColors._(
+    bg: Color(0xFF0E181B),
+    surface: Color(0xFF16252A),
+    surfaceAlt: Color(0xFF1C3036),
+    line: Color(0xFF27393F),
+    text: Color(0xFFF0F8FA),
+    muted: Color(0xFF94A3B8),
+    primary: Color(0xFF2A9BB8),
+    onPrimary: Colors.white,
+    accent: Color(0xFF22A447),
+    warn: Color(0xFFF59E0B),
+    danger: Color(0xFFF87171),
+    isDark: true,
+  );
+
+  static OnbColors of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? _dark : _light;
+}
+
+/// Page frame shared by every onboarding screen: back button, optional step
+/// progress, a heading, scrollable content and a sticky bottom action.
+class OnboardingScaffold extends StatelessWidget {
+  const OnboardingScaffold({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.step,
+    this.steps,
+    this.onBack,
+    this.children = const [],
+    this.bottom,
+    this.headerTrailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final int? step;
+  final int? steps;
+  final VoidCallback? onBack;
+  final List<Widget> children;
+  final Widget? bottom;
+  final Widget? headerTrailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return Scaffold(
+      backgroundColor: c.bg,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      if (onBack != null)
+                        IconButton(
+                          tooltip: tr(context, 'Back', 'Rudi'),
+                          onPressed: onBack,
+                          icon: Icon(Icons.arrow_back_rounded, color: c.text),
+                        )
+                      else
+                        const SizedBox(width: 48, height: 48),
+                      const SizedBox(width: 4),
+                      if (step != null && steps != null)
+                        Expanded(child: _StepBar(step: step!, steps: steps!))
+                      else
+                        const Spacer(),
+                      if (headerTrailing != null) ...[
+                        const SizedBox(width: 8),
+                        headerTrailing!,
+                      ],
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    children: [
+                      if (icon != null) ...[
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: c.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Icon(icon, color: c.primary, size: 26),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          subtitle!,
+                          style: TextStyle(
+                            color: c.muted,
+                            fontSize: 15,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      ...children,
+                    ],
+                  ),
+                ),
+                if (bottom != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      border: Border(top: BorderSide(color: c.line)),
+                    ),
+                    child: bottom,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepBar extends StatelessWidget {
+  const _StepBar({required this.step, required this.steps});
+
+  final int step;
+  final int steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return Semantics(
+      label: tr(context, 'Step $step of $steps', 'Hatua $step kati ya $steps'),
+      child: Row(
+        children: [
+          for (var i = 1; i <= steps; i++) ...[
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                height: 5,
+                decoration: BoxDecoration(
+                  color: i <= step ? c.primary : c.line,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ),
+            if (i < steps) const SizedBox(width: 6),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+    this.icon,
+    this.color,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool loading;
+  final IconData? icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: FilledButton(
+        onPressed: loading ? null : onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: color ?? c.primary,
+          foregroundColor: c.onPrimary,
+          disabledBackgroundColor: c.line,
+          disabledForegroundColor: c.muted,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        child: loading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 20),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class SecondaryButton extends StatelessWidget {
+  const SecondaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.text,
+          side: BorderSide(color: c.line, width: 1.4),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 19),
+              const SizedBox(width: 8),
+            ],
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A titled card that groups related fields.
+class FieldCard extends StatelessWidget {
+  const FieldCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.trailing,
+    required this.children,
+  });
+
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Widget? trailing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: c.primary, size: 20),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: c.text,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          subtitle!,
+                          style: TextStyle(color: c.muted, fontSize: 12.5),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (trailing != null) trailing!,
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class OnbTextField extends StatelessWidget {
+  const OnbTextField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.required = false,
+    this.keyboardType,
+    this.onChanged,
+    this.errorText,
+    this.maxLength,
+    this.prefixIcon,
+    this.textCapitalization = TextCapitalization.none,
+    this.textInputAction = TextInputAction.next,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final bool required;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+  final String? errorText;
+  final int? maxLength;
+  final IconData? prefixIcon;
+  final TextCapitalization textCapitalization;
+  final TextInputAction textInputAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    OutlineInputBorder border(Color color, [double width = 1.2]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        onChanged: onChanged,
+        maxLength: maxLength,
+        textCapitalization: textCapitalization,
+        textInputAction: textInputAction,
+        style: TextStyle(color: c.text, fontSize: 15.5),
+        decoration: InputDecoration(
+          labelText: required ? '$label *' : label,
+          hintText: hint,
+          errorText: errorText,
+          counterText: '',
+          prefixIcon:
+              prefixIcon == null ? null : Icon(prefixIcon, color: c.muted),
+          filled: true,
+          fillColor: c.bg,
+          labelStyle: TextStyle(color: c.muted),
+          hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.7)),
+          border: border(c.line),
+          enabledBorder: border(c.line),
+          focusedBorder: border(c.primary, 1.8),
+          errorBorder: border(c.danger),
+          focusedErrorBorder: border(c.danger, 1.8),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        ),
+      ),
+    );
+  }
+}
+
+/// A wrap of selectable chips; one choice at a time.
+class ChoiceChips<T> extends StatelessWidget {
+  const ChoiceChips({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.labelOf,
+    required this.onSelected,
+  });
+
+  final List<T> options;
+  final T? selected;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final option in options)
+          _Chip(
+            label: labelOf(option),
+            selected: option == selected,
+            onTap: () => onSelected(option),
+            colors: c,
+          ),
+      ],
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.colors,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final OnbColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = colors;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(99),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? c.primary : c.bg,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: selected ? c.primary : c.line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(Icons.check_rounded, size: 16, color: Colors.white),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : c.text,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Visible to: Only me" pill that opens the four privacy levels.
+class PrivacySelector extends StatelessWidget {
+  const PrivacySelector({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final PrivacyLevel value;
+  final ValueChanged<PrivacyLevel> onChanged;
+
+  Future<void> _open(BuildContext context) async {
+    final c = OnbColors.of(context);
+    final picked = await showModalBottomSheet<PrivacyLevel>(
+      context: context,
+      backgroundColor: c.surface,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(ctx, 'Who can see this?', 'Nani anaweza kuona hii?'),
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final level in PrivacyLevel.values)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  onTap: () => Navigator.of(ctx).pop(level),
+                  leading: Icon(
+                    level == value
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: level == value ? c.primary : c.muted,
+                  ),
+                  title: Text(
+                    privacyLabel(ctx, level),
+                    style: TextStyle(
+                      color: c.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    privacyHint(ctx, level),
+                    style: TextStyle(color: c.muted),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null) onChanged(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return InkWell(
+      onTap: () => _open(context),
+      borderRadius: BorderRadius.circular(99),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.surfaceAlt,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              value == PrivacyLevel.private
+                  ? Icons.lock_rounded
+                  : Icons.visibility_rounded,
+              size: 15,
+              color: c.primary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              privacyLabel(context, value),
+              style: TextStyle(
+                color: c.primary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+            Icon(Icons.expand_more_rounded, size: 18, color: c.primary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class InfoBanner extends StatelessWidget {
+  const InfoBanner({
+    super.key,
+    required this.text,
+    this.icon = Icons.info_outline_rounded,
+    this.color,
+  });
+
+  final String text;
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final tone = color ?? c.primary;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: c.isDark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tone.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: tone, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: c.text, fontSize: 13.5, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen state: pending, approved, declined, and so on.
+class StatusView extends StatelessWidget {
+  const StatusView({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.body,
+    this.details = const [],
+    this.actions = const [],
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String body;
+  final List<Widget> details;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return Scaffold(
+      backgroundColor: c.bg,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+              children: [
+                Center(
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, size: 46, color: color),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.muted, fontSize: 15, height: 1.45),
+                ),
+                const SizedBox(height: 24),
+                ...details,
+                for (final action in actions) ...[
+                  action,
+                  const SizedBox(height: 10),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Buttons that fake backend events while reviewing the flow. Hidden in
+/// release builds unless the app is built with UI_PREVIEW=true.
+class PreviewPanel extends StatelessWidget {
+  const PreviewPanel({super.key, required this.actions});
+
+  final Map<String, VoidCallback> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!OnboardingSession.previewTools) return const SizedBox.shrink();
+    final c = OnbColors.of(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.warn.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.warn.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.science_outlined, size: 16, color: c.warn),
+              const SizedBox(width: 6),
+              Text(
+                'Preview only: simulate what happens next',
+                style: TextStyle(
+                  color: c.warn,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in actions.entries)
+                OutlinedButton(
+                  onPressed: entry.value,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.warn,
+                    side: BorderSide(color: c.warn.withValues(alpha: 0.6)),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: Text(entry.key),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class VerifiedBadge extends StatelessWidget {
+  const VerifiedBadge({super.key, required this.verified});
+
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final color = verified ? c.accent : c.warn;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            verified ? Icons.verified_rounded : Icons.hourglass_top_rounded,
+            size: 13,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            verified
+                ? tr(context, 'Verified', 'Imethibitishwa')
+                : tr(context, 'Awaiting verification', 'Inasubiri uthibitisho'),
+            style: TextStyle(
+              color: color,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A church in search results.
+class ChurchCard extends StatelessWidget {
+  const ChurchCard({
+    super.key,
+    required this.church,
+    required this.onTap,
+    this.distanceKm,
+  });
+
+  final Church church;
+  final VoidCallback onTap;
+  final double? distanceKm;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final initials = church.name
+        .split(' ')
+        .where((w) => w.isNotEmpty && w != 'KLPT' && w != 'TAG')
+        .take(2)
+        .map((w) => w[0])
+        .join();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.line),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: c.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    initials,
+                    style: TextStyle(
+                      color: c.primary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        church.name,
+                        style: TextStyle(
+                          color: c.text,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          church.city,
+                          if (distanceKm != null)
+                            '${distanceKm!.toStringAsFixed(distanceKm! < 10 ? 1 : 0)} km',
+                        ].join(' · '),
+                        style: TextStyle(color: c.muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 6),
+                      VerifiedBadge(verified: church.isVerified),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: c.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
