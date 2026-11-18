@@ -89,7 +89,16 @@ Color _iconNeutral(BuildContext c) =>
     _isDark(c) ? _iconNeutralDark : _iconNeutralLight;
 
 // Brand accessors.
-Color _cfPrimary(BuildContext c) => _BrandScope.of(c).primary;
+/// Brand primary. In dark mode a deep brand colour (the default teal is ~19%
+/// lightness) disappears against the dark surfaces, so it is lifted to a
+/// readable tone of the same hue.
+Color _cfPrimary(BuildContext c) {
+  final primary = _BrandScope.of(c).primary;
+  if (!_isDark(c)) return primary;
+  final hsl = HSLColor.fromColor(primary);
+  return hsl.lightness >= 0.45 ? primary : hsl.withLightness(0.45).toColor();
+}
+
 Color _cfSecondary(BuildContext c) => _BrandScope.of(c).secondary;
 Color _cfSemantic(BuildContext c) => _BrandScope.of(c).semanticColor;
 
@@ -836,10 +845,6 @@ class _CompleteProfileState extends State<CompleteProfile>
       _Option('unemployed', 'Unemployed'),
       _Option('retired', 'Retired'),
     ]);
-    // Provide a sensible default selection for employment status.
-    if (_employmentStatusId == null && _employmentOptions.isNotEmpty) {
-      _employmentStatusId = _employmentOptions.first.id;
-    }
     _occupationOptions = _optionsFromJson(widget.occupationOptionsJson, const [
       _Option('teacher', 'Teacher'),
       _Option('doctor', 'Doctor'),
@@ -2433,7 +2438,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     return _StepShell(
       title: _l.t('personal_details'),
       subtitle: _l.t('personal_sub'),
-      emoji: '👤',
+      step: 0,
       children: [
         // Name
         _FieldCard(
@@ -2649,7 +2654,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     return _StepShell(
       title: _l.t('church_connection'),
       subtitle: _l.t('church_sub'),
-      emoji: 'â›ª',
+      step: 1,
       children: [
         _InfoNote(
           icon: Icons.info_outline_rounded,
@@ -2711,7 +2716,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     return _StepShell(
       title: _l.t('family_care'),
       subtitle: _l.t('family_sub'),
-      emoji: '🏡',
+      step: 2,
       children: [
         _InfoNote(
           icon: Icons.family_restroom_rounded,
@@ -3208,6 +3213,7 @@ class _CompleteProfileState extends State<CompleteProfile>
         (fam['family_name'] ?? fam['name'] ?? 'this family').toString();
     final nameCtrl = TextEditingController();
     final relCtrl = TextEditingController();
+    String? relationId;
     final contactCtrl = TextEditingController();
 
     await showModalBottomSheet<void>(
@@ -3217,136 +3223,153 @@ class _CompleteProfileState extends State<CompleteProfile>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 16,
-          bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: _cfLine(context),
-                  borderRadius: BorderRadius.circular(999),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 16,
+            bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: _cfLine(context),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
-            ),
-            Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: _softPrimary(context),
-                    borderRadius: BorderRadius.circular(12),
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: _softPrimary(context),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.person_add_alt_1_rounded,
+                      color: _cfPrimary(context),
+                      size: 22,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.person_add_alt_1_rounded,
-                    color: _cfPrimary(context),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Add family member',
-                        style: TextStyle(
-                          color: _cfText(context),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Add family member',
+                          style: TextStyle(
+                            color: _cfText(context),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 18,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'to $familyName',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _cfPrimary(context),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+                        Text(
+                          'to $familyName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _cfPrimary(context),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.close_rounded, color: _cfMuted(context)),
-                  onPressed: () => Navigator.of(ctx).pop(),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded, color: _cfMuted(context)),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _InfoNote(
+                icon: Icons.lightbulb_outline_rounded,
+                text:
+                    'Only add people who will NOT register themselves — e.g. children or relatives without a smartphone. Registered church members link automatically during their own registration.',
+                color: _softWarn(context),
+                borderColor: _warning,
+                iconColor: _warning,
+              ),
+              const SizedBox(height: 14),
+              _field(nameCtrl, 'Full name', hint: "Member's full name"),
+              const SizedBox(height: 10),
+              // Same option list as "Your relationship to family", so the
+              // two relationship pickers in this flow behave the same way.
+              _SingleSelectField(
+                label: 'Relationship',
+                options: _relationshipOptions,
+                value: relationId,
+                icon: Icons.people_alt_rounded,
+                onChanged: (v) => setModal(() => relationId = v),
+              ),
+              if (relationId == 'other') ...[
+                const SizedBox(height: 10),
+                _field(
+                  relCtrl,
+                  'Describe relationship',
+                  hint: 'e.g. Grandparent, Cousin, Guardian',
                 ),
               ],
-            ),
-            const SizedBox(height: 8),
-            _InfoNote(
-              icon: Icons.lightbulb_outline_rounded,
-              text:
-                  'Only add people who will NOT register themselves — e.g. children or relatives without a smartphone. Registered church members link automatically during their own registration.',
-              color: _softWarn(context),
-              borderColor: _warning,
-              iconColor: _warning,
-            ),
-            const SizedBox(height: 14),
-            _field(nameCtrl, 'Full name', hint: "Member's full name"),
-            const SizedBox(height: 10),
-            _field(
-              relCtrl,
-              'Relationship',
-              hint: 'e.g. Son, Daughter, Grandparent',
-            ),
-            const SizedBox(height: 10),
-            _field(
-              contactCtrl,
-              'Contact (optional)',
-              hint: 'Phone number, if any',
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () {
-                  final name = nameCtrl.text.trim();
-                  if (name.isEmpty) {
-                    _toast('Enter the member name first.');
-                    return;
-                  }
-                  setState(() {
-                    final members =
-                        (_linkedFamilies[familyIndex]['members'] as List?) ??
-                            [];
-                    members.add({
-                      'full_name': name,
-                      'relationship': relCtrl.text.trim(),
-                      'contact': contactCtrl.text.trim(),
-                      'is_church_member': false,
+              const SizedBox(height: 10),
+              _field(
+                contactCtrl,
+                'Contact (optional)',
+                hint: 'Phone number, if any',
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    final name = nameCtrl.text.trim();
+                    if (name.isEmpty) {
+                      _toast('Enter the member name first.');
+                      return;
+                    }
+                    setState(() {
+                      final members =
+                          (_linkedFamilies[familyIndex]['members'] as List?) ??
+                              [];
+                      members.add({
+                        'full_name': name,
+                        'relationship': relationId == 'other'
+                            ? relCtrl.text.trim()
+                            : (_labelFor(_relationshipOptions, relationId) ??
+                                ''),
+                        'contact': contactCtrl.text.trim(),
+                        'is_church_member': false,
+                      });
+                      _linkedFamilies[familyIndex]['members'] = members;
+                      _markDirty();
                     });
-                    _linkedFamilies[familyIndex]['members'] = members;
-                    _markDirty();
-                  });
-                  Navigator.of(ctx).pop();
-                  _toast('Member added to $familyName');
-                },
-                icon: const Icon(Icons.check_rounded),
-                label: const Text('Add member'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  backgroundColor: _cfPrimary(context),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    Navigator.of(ctx).pop();
+                    _toast('Member added to $familyName');
+                  },
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Add member'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    backgroundColor: _cfPrimary(context),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -3362,7 +3385,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     return _StepShell(
       title: _l.t('gifts_service'),
       subtitle: _l.t('gifts_sub'),
-      emoji: 'âœ¨',
+      step: 3,
       children: [
         _FieldCard(
           icon: Icons.handyman_outlined,
@@ -3451,7 +3474,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     return _StepShell(
       title: _l.t('work_privacy'),
       subtitle: _l.t('work_sub'),
-      emoji: '🔒',
+      step: 4,
       children: [
         // ── Education — one visibility control for the whole section ───────
         _FieldCard(
@@ -4092,10 +4115,14 @@ class _CompleteProfileState extends State<CompleteProfile>
                 ),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
-                  backgroundColor: canGo
-                      ? (isLast ? _cfSecondary(context) : _cfPrimary(context))
-                      : _cfLine(context),
+                  // The step accent stays readable on dark surfaces, where
+                  // the deep brand teal blended in and looked disabled.
+                  backgroundColor: isLast
+                      ? _cfSecondary(context)
+                      : _kStepAccents[_step.clamp(0, _kStepAccents.length - 1)],
+                  foregroundColor: Colors.white,
                   disabledBackgroundColor: _cfLine(context),
+                  disabledForegroundColor: _cfMuted(context),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -4290,6 +4317,8 @@ class _CompleteProfileState extends State<CompleteProfile>
         'employer': _employerCtrl.text.trim(),
         'is_primary': _jobs.isEmpty, // first job is primary by default
       });
+      // Reset the picker too, so it doesn't still show the job just added.
+      _occupationId = null;
       _occupationCtrl.clear();
       _employerCtrl.clear();
       _markDirty();
@@ -4413,9 +4442,10 @@ class _StepShell extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
-    required this.emoji,
+    required this.step,
   });
-  final String title, subtitle, emoji;
+  final String title, subtitle;
+  final int step;
   final List<Widget> children;
 
   @override
@@ -4436,19 +4466,25 @@ class _StepShell extends StatelessWidget {
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: _cfSurface(context),
+                    color: _kStepAccents[step].withOpacity(0.14),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: _cfLine(context)),
+                    border: Border.all(
+                      color: _kStepAccents[step].withOpacity(0.35),
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: _cfPrimary(context).withOpacity(0.08),
+                        color: _kStepAccents[step].withOpacity(0.12),
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
                     ],
                   ),
                   alignment: Alignment.center,
-                  child: Text(emoji, style: const TextStyle(fontSize: 26)),
+                  child: Icon(
+                    _kStepIcons[step],
+                    size: 26,
+                    color: _kStepAccents[step],
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

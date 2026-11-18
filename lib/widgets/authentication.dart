@@ -9,10 +9,14 @@ import '/shared/app_image.dart';
 //   supabase_flutter: ^2.12.4
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 enum _AuthScreen {
@@ -173,6 +177,7 @@ class _L {
   String get signIn => t('Sign in', 'Ingia');
   String get createAccount => t('Create account', 'Fungua akaunti');
   String get continueGoogle => t('Continue with Google', 'Endelea na Google');
+  String get continueApple => t('Continue with Apple', 'Endelea na Apple');
   String get browseGuest => t('Browse as guest', 'Tembelea bila akaunti');
   String get guestSub => t('View public content. Sign in anytime.',
       'Ona maudhui ya umma. Ingia wakati wowote.');
@@ -285,6 +290,29 @@ class _SupabaseAuth {
     );
   }
 
+  /// Native Apple sign-in (iOS/macOS). [rawNonce] is the unhashed nonce whose
+  /// SHA-256 was sent to Apple; Supabase checks the two match.
+  Future<AuthResponse> appleIdTokenSignIn(String idToken, String rawNonce) {
+    return _client.auth.signInWithIdToken(
+      provider: OAuthProvider.apple,
+      idToken: idToken,
+      nonce: rawNonce,
+    );
+  }
+
+  /// Apple sign-in through the browser (Android and web). The session comes
+  /// back through the redirect, and the `fn_on_auth_user_created` trigger
+  /// creates the public user row.
+  Future<bool> appleOAuthSignIn(String? redirectTo) {
+    return _client.auth.signInWithOAuth(
+      OAuthProvider.apple,
+      redirectTo: redirectTo,
+      authScreenLaunchMode: LaunchMode.externalApplication,
+    );
+  }
+
+  String generateRawNonce() => _client.auth.generateRawNonce();
+
   Future<bool> phoneUserExists(String phone) async {
     try {
       final response = await _client
@@ -391,6 +419,7 @@ class Authentication extends StatefulWidget {
     this.onSigninSuccess,
     this.onSignupSuccess,
     this.onGoogleSignInSuccess,
+    this.onAppleSignInSuccess,
     this.onGuestContinue,
     this.onEnglish,
     this.onKiswahili,
@@ -430,6 +459,19 @@ class Authentication extends StatefulWidget {
     int? expiresIn,
     int? expiresAt,
   )? onGoogleSignInSuccess;
+
+  /// Called after a native (iOS/macOS) Apple sign-in. On Android and web the
+  /// browser redirect finishes sign-in, and the app picks it up from the auth
+  /// state stream instead.
+  final Future Function(
+    String? accessToken,
+    String? refreshToken,
+    String? userId,
+    String? email,
+    String? displayName,
+    int? expiresIn,
+    int? expiresAt,
+  )? onAppleSignInSuccess;
   final Future Function()? onGuestContinue;
   final Future Function()? onEnglish;
   final Future Function()? onKiswahili;
@@ -448,6 +490,7 @@ class _AuthenticationState extends State<Authentication> {
 
   bool _ready = false;
   bool _googleLoading = false;
+  bool _appleLoading = false;
 
   String _langOverride = 'en';
   String get _lang {
@@ -479,6 +522,21 @@ class _AuthenticationState extends State<Authentication> {
   void initState() {
     super.initState();
     _initSupabase();
+    _applyUiPreview();
+  }
+
+  /// Design preview only: with `--dart-define=UI_PREVIEW=true`, open the
+  /// screen named in `?screen=` (e.g. otpVerify) without calling Supabase.
+  void _applyUiPreview() {
+    if (!const bool.fromEnvironment('UI_PREVIEW')) return;
+    final name = Uri.base.queryParameters['screen'];
+    final screen = _AuthScreen.values.where((s) => s.name == name).firstOrNull;
+    if (screen == null) return;
+    _screen = screen;
+    _pendingIdentifier = '0712345678';
+    _otpContext = screen == _AuthScreen.otpVerify
+        ? _OtpContext.signup
+        : _OtpContext.reset;
   }
 
   Future<void> _initSupabase() async {
@@ -756,6 +814,87 @@ class _AuthenticationState extends State<Authentication> {
     }
   }
 
+  // Apple's own sheet on iOS/macOS; the web OAuth flow everywhere else.
+  bool get _nativeApple =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
+  Future<void> _handleApple() async {
+    final l = _L(_lang);
+    setState(() => _appleLoading = true);
+    try {
+      if (!_nativeApple) {
+        await _api!.appleOAuthSignIn(
+          kIsWeb
+              ? Uri.base.origin
+              : 'churchfleva://churchfleva.com/login-callback',
+        );
+        return;
+      }
+
+      final rawNonce = _api!.generateRawNonce();
+      final hashedNonce = sha256.convert(utf8.encode(rawNonce)).toString();
+      final credential = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+        nonce: hashedNonce,
+      );
+      final idToken = credential.identityToken;
+      if (idToken == null) throw 'No Apple ID token returned.';
+
+      final response = await _api!.appleIdTokenSignIn(idToken, rawNonce);
+      final session = _SupabaseAuth.sessionToMap(response);
+      final email = response.user?.email ?? credential.email ?? '';
+      // Apple only shares the name on the very first sign-in.
+      final firstName = (credential.givenName ?? '').trim();
+      final surname = (credential.familyName ?? '').trim();
+      final fallback = email.isNotEmpty ? email.split('@').first : 'member';
+      final username = _slugUsername(fallback);
+      final displayName =
+          [firstName, surname].where((part) => part.isNotEmpty).join(' ');
+
+      if (firstName.isNotEmpty || surname.isNotEmpty) {
+        await _api!.upsertPublicUser(
+          userId: session['user_id'] as String,
+          authProvider: 'apple',
+          firstName: firstName.isNotEmpty ? firstName : username,
+          surname: surname.isNotEmpty ? surname : username,
+          preferredUsername: username,
+          useOfficialNameAsDisplayName: true,
+          email: email.isNotEmpty ? email : null,
+        );
+      }
+
+      await widget.onAppleSignInSuccess?.call(
+        session['access_token'] as String?,
+        session['refresh_token'] as String?,
+        session['user_id'] as String?,
+        email,
+        displayName.isNotEmpty ? displayName : username,
+        session['expires_in'] as int?,
+        session['expires_at'] as int?,
+      );
+    } on SignInWithAppleAuthorizationException catch (e) {
+      // Closing Apple's sheet is not an error worth showing.
+      if (e.code != AuthorizationErrorCode.canceled && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_friendlyError(e, l))),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_friendlyError(e, l))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _appleLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = _L(_lang);
@@ -790,10 +929,12 @@ class _AuthenticationState extends State<Authentication> {
           googleLogo: _googleLogo,
           googleLogoLoading: _googleLogoLoading,
           googleLoading: _googleLoading,
+          appleLoading: _appleLoading,
           onSignin: _handleSignin,
           onRegister: () => _go(_AuthScreen.register),
           onForgot: () => _go(_AuthScreen.forgotIdentifier),
           onGoogle: _handleGoogle,
+          onApple: _handleApple,
           onGuest: widget.onGuestContinue,
           onLanguage: () => _go(_AuthScreen.language),
         );
@@ -950,6 +1091,7 @@ class _LoginScreen extends StatefulWidget {
     required this.onRegister,
     required this.onForgot,
     required this.onGoogle,
+    required this.onApple,
     required this.onLanguage,
     this.onGuest,
     this.logo,
@@ -957,6 +1099,7 @@ class _LoginScreen extends StatefulWidget {
     this.googleLogo,
     this.googleLogoLoading = false,
     this.googleLoading = false,
+    this.appleLoading = false,
   });
 
   final _L l;
@@ -965,6 +1108,7 @@ class _LoginScreen extends StatefulWidget {
   final VoidCallback onRegister;
   final VoidCallback onForgot;
   final VoidCallback onGoogle;
+  final VoidCallback onApple;
   final VoidCallback onLanguage;
   final Future Function()? onGuest;
   final ImageProvider? logo;
@@ -972,6 +1116,7 @@ class _LoginScreen extends StatefulWidget {
   final ImageProvider? googleLogo;
   final bool googleLogoLoading;
   final bool googleLoading;
+  final bool appleLoading;
 
   @override
   State<_LoginScreen> createState() => _LoginScreenState();
@@ -1095,6 +1240,13 @@ class _LoginScreenState extends State<_LoginScreen> {
             logo: widget.googleLogo,
             logoLoading: widget.googleLogoLoading,
             onTap: widget.onGoogle,
+          ),
+          const SizedBox(height: 12),
+          _AppleButton(
+            label: widget.l.continueApple,
+            isDark: widget.isDark,
+            loading: widget.appleLoading,
+            onTap: widget.onApple,
           ),
           if (widget.onGuest != null) ...[
             const SizedBox(height: 14),
@@ -1266,30 +1418,16 @@ class _RegisterScreenState extends State<_RegisterScreen> {
           ),
           const SizedBox(height: 24),
           if (_globalErr != null) _ErrorBanner(message: _globalErr!),
-          Row(
-            children: [
-              Expanded(
-                child: _AppTextField(
-                  controller: _firstName,
-                  isDark: widget.isDark,
-                  label: widget.l.firstName,
-                  icon: Icons.badge_outlined,
-                  textCapitalization: TextCapitalization.words,
-                  error: _firstErr,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _AppTextField(
-                  controller: _surname,
-                  isDark: widget.isDark,
-                  label: widget.l.surname,
-                  icon: Icons.badge_outlined,
-                  textCapitalization: TextCapitalization.words,
-                  error: _surnameErr,
-                ),
-              ),
-            ],
+          // Full-width fields in official-name order (first, middle,
+          // surname): side by side, the labels and long Tanzanian surnames
+          // were cut off on phone widths.
+          _AppTextField(
+            controller: _firstName,
+            isDark: widget.isDark,
+            label: widget.l.firstName,
+            icon: Icons.badge_outlined,
+            textCapitalization: TextCapitalization.words,
+            error: _firstErr,
           ),
           const SizedBox(height: 14),
           _AppTextField(
@@ -1298,6 +1436,15 @@ class _RegisterScreenState extends State<_RegisterScreen> {
             label: widget.l.middleName,
             icon: Icons.badge_outlined,
             textCapitalization: TextCapitalization.words,
+          ),
+          const SizedBox(height: 14),
+          _AppTextField(
+            controller: _surname,
+            isDark: widget.isDark,
+            label: widget.l.surname,
+            icon: Icons.badge_outlined,
+            textCapitalization: TextCapitalization.words,
+            error: _surnameErr,
           ),
           const SizedBox(height: 14),
           _AppTextField(
@@ -2130,6 +2277,65 @@ class _GoogleButton extends StatelessWidget {
                     label,
                     style: TextStyle(
                       color: isDark ? Colors.white : _text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// Follows Apple's button guidelines: solid black on light backgrounds and
+/// solid white on dark ones, Apple logo before the label.
+class _AppleButton extends StatelessWidget {
+  const _AppleButton({
+    required this.label,
+    required this.isDark,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isDark;
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = isDark ? Colors.white : Colors.black;
+    final foreground = isDark ? Colors.black : Colors.white;
+    return SizedBox(
+      height: 52,
+      child: FilledButton(
+        onPressed: loading ? null : onTap,
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: background.withValues(alpha: 0.6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: loading
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: foreground,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.apple, size: 24, color: foreground),
+                  const SizedBox(width: 10),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: foreground,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
