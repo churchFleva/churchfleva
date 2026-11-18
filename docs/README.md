@@ -30,6 +30,7 @@ Until the product owner settles an item there, follow the rule above.
 | [org-structure.md](org-structure.md) | Data-driven hierarchy, levels, church statuses, parent churches, re-parenting |
 | [roles-and-access.md](roles-and-access.md) | User types, RBAC roles, lifecycle access matrix, guest access, admin panels |
 | [membership.md](membership.md) | Joining a church, verification, manual-member linking, member transfer |
+| [onboarding.md](onboarding.md) | Every path from sign-up to complete profile: guests, smartphone and non-smartphone members, church creation, children, account linking (draft) |
 | [leadership.md](leadership.md) | Platform categories, custom titles, assignments, committees, directories |
 | [profiles-and-privacy.md](profiles-and-privacy.md) | Profile data, per-field privacy, PDPA data rights |
 | [content-and-media.md](content-and-media.md) | Block editor, media JSONB, sermons, news, Word of the Day, publishing and approval |
