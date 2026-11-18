@@ -6,6 +6,15 @@ import 'package:go_router/go_router.dart';
 import '/app/config.dart';
 import '/app/theme.dart';
 import '/auth/auth_user.dart';
+import '/onboarding/onboarding_routes.dart';
+import '/onboarding/screens/basic_profile_screen.dart';
+import '/onboarding/screens/church_setup_screen.dart';
+import '/onboarding/screens/create_church_screen.dart';
+import '/onboarding/screens/find_church_screen.dart';
+import '/onboarding/screens/flow_preview_screen.dart';
+import '/onboarding/screens/guest_domain_screen.dart';
+import '/onboarding/screens/record_check_screen.dart';
+import '/onboarding/screens/status_screens.dart';
 import '/routes/routes.dart';
 
 export 'package:go_router/go_router.dart';
@@ -71,6 +80,32 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const CompleteProfileRoute()),
       route(AuthenticationRoute.routeName, AuthenticationRoute.routePath,
           () => const AuthenticationRoute()),
+
+      // Onboarding: see docs/onboarding.md.
+      route(OnbRoutes.preview, OnbRoutes.previewPath,
+          () => const FlowPreviewScreen()),
+      route(OnbRoutes.basicProfile, OnbRoutes.basicProfilePath,
+          () => const BasicProfileScreen()),
+      route(OnbRoutes.isThisYou, OnbRoutes.isThisYouPath,
+          () => const RecordCheckScreen()),
+      route(OnbRoutes.linkStatus, OnbRoutes.linkStatusPath,
+          () => const LinkStatusScreen()),
+      route(OnbRoutes.findChurch, OnbRoutes.findChurchPath,
+          () => const FindChurchScreen()),
+      route(OnbRoutes.membership, OnbRoutes.membershipPath,
+          () => const MembershipStatusScreen()),
+      route(OnbRoutes.createChurch, OnbRoutes.createChurchPath,
+          () => const CreateChurchScreen()),
+      route(OnbRoutes.churchSetup, OnbRoutes.churchSetupPath,
+          () => const ChurchSetupScreen()),
+      route(OnbRoutes.churchStatus, OnbRoutes.churchStatusPath,
+          () => const ChurchStatusScreen()),
+      route(OnbRoutes.guestDomain, OnbRoutes.guestDomainPath,
+          () => const GuestDomainScreen()),
+      route(OnbRoutes.guestChurch, OnbRoutes.guestChurchPath,
+          () => const FindChurchScreen(guestMode: true)),
+      route(OnbRoutes.guestHome, OnbRoutes.guestHomePath,
+          () => const GuestHomeRoute()),
     ],
   );
 }

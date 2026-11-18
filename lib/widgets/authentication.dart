@@ -178,6 +178,9 @@ class _L {
   String get createAccount => t('Create account', 'Fungua akaunti');
   String get continueGoogle => t('Continue with Google', 'Endelea na Google');
   String get continueApple => t('Continue with Apple', 'Endelea na Apple');
+  String get registeringChurch =>
+      t('Registering your church? ', 'Unasajili kanisa lako? ');
+  String get startHere => t('Start here', 'Anza hapa');
   String get browseGuest => t('Browse as guest', 'Tembelea bila akaunti');
   String get guestSub => t('View public content. Sign in anytime.',
       'Ona maudhui ya umma. Ingia wakati wowote.');
@@ -420,6 +423,7 @@ class Authentication extends StatefulWidget {
     this.onSignupSuccess,
     this.onGoogleSignInSuccess,
     this.onAppleSignInSuccess,
+    this.onRegisterChurch,
     this.onGuestContinue,
     this.onEnglish,
     this.onKiswahili,
@@ -472,6 +476,11 @@ class Authentication extends StatefulWidget {
     int? expiresIn,
     int? expiresAt,
   )? onAppleSignInSuccess;
+
+  /// A Senior Pastor (or someone they authorised) starting with an account
+  /// to register their church. Called before the Create account screen
+  /// opens, so the app can route to church registration after sign-up.
+  final Future Function()? onRegisterChurch;
   final Future Function()? onGuestContinue;
   final Future Function()? onEnglish;
   final Future Function()? onKiswahili;
@@ -932,6 +941,12 @@ class _AuthenticationState extends State<Authentication> {
           appleLoading: _appleLoading,
           onSignin: _handleSignin,
           onRegister: () => _go(_AuthScreen.register),
+          onRegisterChurch: widget.onRegisterChurch == null
+              ? null
+              : () {
+                  widget.onRegisterChurch!.call();
+                  _go(_AuthScreen.register);
+                },
           onForgot: () => _go(_AuthScreen.forgotIdentifier),
           onGoogle: _handleGoogle,
           onApple: _handleApple,
@@ -1094,6 +1109,7 @@ class _LoginScreen extends StatefulWidget {
     required this.onApple,
     required this.onLanguage,
     this.onGuest,
+    this.onRegisterChurch,
     this.logo,
     this.logoLoading = false,
     this.googleLogo,
@@ -1111,6 +1127,7 @@ class _LoginScreen extends StatefulWidget {
   final VoidCallback onApple;
   final VoidCallback onLanguage;
   final Future Function()? onGuest;
+  final VoidCallback? onRegisterChurch;
   final ImageProvider? logo;
   final bool logoLoading;
   final ImageProvider? googleLogo;
@@ -1264,6 +1281,15 @@ class _LoginScreenState extends State<_LoginScreen> {
             linkText: widget.l.createAccount,
             onTap: widget.onRegister,
           ),
+          if (widget.onRegisterChurch != null) ...[
+            const SizedBox(height: 12),
+            _LinkRow(
+              isDark: widget.isDark,
+              text: widget.l.registeringChurch,
+              linkText: widget.l.startHere,
+              onTap: widget.onRegisterChurch!,
+            ),
+          ],
         ],
       ),
     ).animate().fadeIn(duration: 260.ms);

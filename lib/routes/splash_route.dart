@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '/app/config.dart';
 import '/app/router.dart';
 import '/app/theme.dart';
-import '/routes/home_route.dart';
+import '/routes/authentication_route.dart';
 import '/widgets/on_splash_screen.dart';
 
 class SplashRoute extends StatelessWidget {
@@ -28,7 +28,8 @@ class SplashRoute extends StatelessWidget {
           onloads: () async {
             await Future.delayed(const Duration(milliseconds: 500));
             if (!context.mounted) return;
-            context.pushNamed(HomeRoute.routeName);
+            // Splash only shows when signed out (see router.dart).
+            context.goNamed(AuthenticationRoute.routeName);
           },
         ),
       ),

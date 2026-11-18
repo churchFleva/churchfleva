@@ -34,7 +34,10 @@ On verification, every new church or domain starts a free trial. See [billing.md
 
 Members without smartphones are registered by an admin (`is_manual_member`).
 They count in every report but not in the billable member count. When they later
-get a smartphone, their new account is linked to the existing record.
+get a smartphone, their new account is linked to the existing record. The
+same linking covers children and other dependants added by a guardian; see
+[onboarding.md](onboarding.md) for every scenario and the schema changes it
+needs.
 
 **Data rule (App Flow v2 fix):** the manual profile's `profiles.id` is referenced
 everywhere: memberships, attendance, giving. Linking **never replaces it**. The
