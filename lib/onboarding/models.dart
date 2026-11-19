@@ -22,15 +22,20 @@ class Domain {
     required this.filterLevelLabelSw,
     required this.churchLevelLabel,
     required this.churchLevelLabelSw,
+    String? slug,
     this.allowGuest = true,
     this.usesParentChurch = false,
     this.parentChurchLabel = 'Main church',
     this.parentChurchLabelSw = 'Kanisa mama',
     this.branchLabel = 'Branch',
     this.branchLabelSw = 'Tawi',
-  });
+  }) : slug = slug ?? id;
 
   final String id;
+
+  /// Short stable key, e.g. "klpt". A dedicated build names its domain by
+  /// this (`--dart-define=DOMAIN_ID=klpt`).
+  final String slug;
   final String name;
   final String shortName;
   final String description;
@@ -52,6 +57,10 @@ class Domain {
   final String parentChurchLabelSw;
   final String branchLabel;
   final String branchLabelSw;
+
+  /// Whether [key] (an id or slug, e.g. the build's DOMAIN_ID) names this
+  /// domain.
+  bool matches(String? key) => key != null && (key == id || key == slug);
 }
 
 /// A node at the domain's filter level, e.g. a KLPT province.
@@ -93,6 +102,7 @@ class Church {
     this.phone,
     this.isVerified = true,
     this.allowGuest = true,
+    this.hasLocation = true,
     this.cells = const [],
     this.groups = const [],
     this.departments = const [],
@@ -125,6 +135,10 @@ class Church {
   final String? phone;
   final bool isVerified;
   final bool allowGuest;
+
+  /// False when the church has no map pin yet; [latitude] and [longitude]
+  /// are then 0 and must not be shown.
+  final bool hasLocation;
   final List<ChurchOption> cells;
   final List<ChurchOption> groups;
   final List<ChurchOption> departments;
@@ -222,6 +236,29 @@ class ChurchDraft {
     this.pastorPhone = '',
   }) : serviceTimes = serviceTimes ?? [];
 
+  /// A submitted church, rebuilt from the server (to resume Church setup).
+  factory ChurchDraft.fromChurch(Church church) => ChurchDraft(
+        name: church.name,
+        domainId: church.domainId,
+        unitId: church.unitId.isEmpty ? null : church.unitId,
+        isBranch: church.parentName != null,
+        parentName: church.parentName ?? '',
+        address: church.address,
+        city: church.city,
+        phone: church.phone ?? '',
+        serviceTimes: [...church.serviceTimes],
+      )
+        ..churchId = church.id
+        ..latitude = church.hasLocation ? church.latitude : null
+        ..longitude = church.hasLocation ? church.longitude : null
+        ..countryCode = church.countryCode
+        ..cells = [for (final o in church.cells) o.name]
+        ..departments = [for (final o in church.departments) o.name]
+        ..groups = [for (final o in church.groups) o.name];
+
+  /// Set once the church is submitted.
+  String? churchId;
+
   bool isSeniorPastor;
   String name;
   String? domainId;
@@ -264,4 +301,54 @@ class ChurchDraft {
 
   bool get isSetUp =>
       address.isNotEmpty || cells.isNotEmpty || departments.isNotEmpty;
+}
+
+/// Where the signed-in person is in onboarding, as the server sees it.
+/// Used to resume the flow on any device and to follow approvals.
+class OnboardingState {
+  const OnboardingState({
+    this.personId,
+    this.profile,
+    this.profileComplete = false,
+    this.avatarUrl,
+    this.church,
+    this.membershipStatus,
+    this.isChurchAdmin = false,
+    this.declineReason,
+    this.claim,
+    this.linkStatus,
+    this.linkReason,
+    this.claimantProfile,
+    this.submittedChurch,
+    this.churchStatus,
+    this.churchReason,
+  });
+
+  /// The person's own record; null until the basic profile is saved (or a
+  /// claimed record is approved).
+  final String? personId;
+  final BasicProfile? profile;
+  final bool profileComplete;
+  final String? avatarUrl;
+
+  /// The church joined or asked to join.
+  final Church? church;
+  final RequestStatus? membershipStatus;
+  final bool isChurchAdmin;
+  final String? declineReason;
+
+  /// A record the person claimed (partial link) and its state.
+  final RecordCandidate? claim;
+  final RequestStatus? linkStatus;
+  final String? linkReason;
+
+  /// What they typed before claiming, to continue as a new member.
+  final BasicProfile? claimantProfile;
+
+  /// A church they asked to create, and its review.
+  final Church? submittedChurch;
+  final RequestStatus? churchStatus;
+  final String? churchReason;
+
+  bool get hasProfile => personId != null;
 }

@@ -1518,10 +1518,11 @@ class _CompleteProfileState extends State<CompleteProfile>
         'profile_completed_at': DateTime.now().toIso8601String(),
       };
 
+      // The server spreads the profile over its tables (save_my_profile in
+      // supabase/migrations/20261119090000_onboarding_backend.sql).
       if (widget.userId?.isNotEmpty == true) {
         await Supabase.instance.client
-            .from('users')
-            .upsert(payload, onConflict: 'id');
+            .rpc('save_my_profile', params: {'p': payload});
       }
       // Profile saved to backend — clear the local draft.
       _hasUnsavedChanges = false;
@@ -1532,6 +1533,14 @@ class _CompleteProfileState extends State<CompleteProfile>
         await _showCelebrationDialog();
       }
       await widget.onCompleted?.call();
+    } on PostgrestException catch (e) {
+      if (e.message == 'username_taken') {
+        _goToPage(0);
+        _toast(_s('That username is taken. Try another.',
+            'Jina hilo la mtumiaji limeshachukuliwa. Jaribu lingine.'));
+      } else {
+        _toast(_l.t('save_failed'));
+      }
     } catch (_) {
       _toast(_l.t('save_failed'));
     } finally {

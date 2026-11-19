@@ -42,7 +42,8 @@ class ChurchMap extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
     final points = [
-      for (final church in churches) LatLng(church.latitude, church.longitude),
+      for (final church in churches)
+        if (church.hasLocation) LatLng(church.latitude, church.longitude),
       if (me != null) me!,
     ];
     final fit = points.length >= 2
@@ -79,7 +80,7 @@ class ChurchMap extends StatelessWidget {
                     ),
                   ),
                 ),
-              for (final church in churches)
+              for (final church in churches.where((c) => c.hasLocation))
                 Marker(
                   point: LatLng(church.latitude, church.longitude),
                   width: 44,

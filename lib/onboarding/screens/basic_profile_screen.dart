@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '/app/router.dart';
 import '../l10n.dart';
 import '../models.dart';
+import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
@@ -147,16 +148,23 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
     _session.setProfile(profile);
     setState(() => _busy = true);
     final repo = OnboardingRepository.instance;
-    final candidates = await repo.findRecordCandidates(profile);
+    final candidates =
+        await runGuarded(context, () => repo.findRecordCandidates(profile));
     if (!mounted) return;
+    if (candidates == null) {
+      setState(() => _busy = false);
+      return;
+    }
     if (candidates.isNotEmpty) {
       setState(() => _busy = false);
       context.pushNamed(OnbRoutes.isThisYou);
       return;
     }
-    await repo.createMyProfile(profile);
+    final saved = await runGuarded(
+        context, () => repo.createMyProfile(profile).then((_) => true));
     if (!mounted) return;
     setState(() => _busy = false);
+    if (saved != true) return;
     context.pushNamed(
       _session.intent == OnboardingIntent.registerChurch
           ? OnbRoutes.createChurch

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'models.dart';
+import 'onboarding_repository.dart';
 
 /// Why the person is signing up: to join a church, or to register one as
 /// (or for) its Senior Pastor.
@@ -82,6 +83,48 @@ class OnboardingSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The server's view of the signed-in person (OnboardingRepository.myState).
+  OnboardingState? serverState;
+
+  /// Takes on what the server knows, e.g. on a new device or after an
+  /// approval. Draft details typed on this device are kept.
+  void applyState(OnboardingState state) {
+    serverState = state;
+    profile = state.profile ?? state.claimantProfile ?? profile;
+    if (state.claim != null) {
+      // Keep the richer candidate picked on this device when it's the same.
+      if (claimedRecord?.recordId != state.claim!.recordId) {
+        claimedRecord = state.claim;
+      }
+      linkStatus = state.linkStatus;
+    } else {
+      claimedRecord = null;
+      linkStatus = null;
+    }
+    church = state.church;
+    membershipStatus = state.membershipStatus;
+    declineReason = state.declineReason;
+    if (state.submittedChurch != null) {
+      if (churchDraft?.churchId != state.submittedChurch!.id) {
+        churchDraft = ChurchDraft.fromChurch(state.submittedChurch!);
+      }
+      churchStatus = state.churchStatus;
+    } else {
+      churchDraft = null;
+      churchStatus = null;
+    }
+    notifyListeners();
+  }
+
+  /// Refreshes [serverState] from the backend. Errors are ignored: the
+  /// screens keep showing what they had.
+  Future<void> sync() async {
+    try {
+      final state = await OnboardingRepository.instance.myState();
+      if (state != null) applyState(state);
+    } catch (_) {}
+  }
+
   void setIntent(OnboardingIntent value) {
     intent = value;
     notifyListeners();
@@ -100,6 +143,7 @@ class OnboardingSession extends ChangeNotifier {
     churchStatus = null;
     guestDomain = null;
     guestChurch = null;
+    serverState = null;
     notifyListeners();
   }
 }
