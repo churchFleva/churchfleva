@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '/app/router.dart';
@@ -5,6 +7,7 @@ import '/routes/complete_profile_route.dart';
 import '/routes/home_route.dart';
 import '../l10n.dart';
 import '../models.dart';
+import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
@@ -17,7 +20,8 @@ class LinkStatusScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = OnboardingSession.instance;
-    return ListenableBuilder(
+    return _LiveStatus(
+        child: ListenableBuilder(
       listenable: session,
       builder: (context, _) {
         final c = OnbColors.of(context);
@@ -82,10 +86,7 @@ class LinkStatusScreen extends StatelessWidget {
                   icon: Icons.close_rounded,
                   label: tr(context, 'Cancel and continue as new member',
                       'Ghairi na uendelee kama mshirika mpya'),
-                  onPressed: () {
-                    session.setLinkStatus(RequestStatus.declined);
-                    context.goNamed(OnbRoutes.findChurch);
-                  },
+                  onPressed: () => _continueAsNewMember(context),
                 ),
               ],
             );
@@ -109,13 +110,17 @@ class LinkStatusScreen extends StatelessWidget {
                   onPressed: () async {
                     // The record already has a verified membership; carry
                     // its church into Complete profile.
-                    final linked = session.claimedRecord;
-                    final church = linked == null
-                        ? null
-                        : await OnboardingRepository.instance
-                            .churchById(linked.churchId);
-                    if (church != null) {
-                      session.setMembership(church, RequestStatus.approved);
+                    if (!OnboardingRepository.instance.isSample) {
+                      await session.sync();
+                    } else {
+                      final linked = session.claimedRecord;
+                      final church = linked == null
+                          ? null
+                          : await OnboardingRepository.instance
+                              .churchById(linked.churchId);
+                      if (church != null) {
+                        session.setMembership(church, RequestStatus.approved);
+                      }
                     }
                     if (context.mounted) {
                       context.goNamed(CompleteProfileRoute.routeName);
@@ -141,13 +146,13 @@ class LinkStatusScreen extends StatelessWidget {
                 PrimaryButton(
                   label: tr(context, 'Continue as a new member',
                       'Endelea kama mshirika mpya'),
-                  onPressed: () => context.goNamed(OnbRoutes.findChurch),
+                  onPressed: () => _continueAsNewMember(context),
                 ),
               ],
             );
         }
       },
-    );
+    ));
   }
 }
 
@@ -158,7 +163,8 @@ class MembershipStatusScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = OnboardingSession.instance;
-    return ListenableBuilder(
+    return _LiveStatus(
+        child: ListenableBuilder(
       listenable: session,
       builder: (context, _) {
         final c = OnbColors.of(context);
@@ -287,7 +293,7 @@ class MembershipStatusScreen extends StatelessWidget {
             );
         }
       },
-    );
+    ));
   }
 }
 
@@ -298,7 +304,8 @@ class ChurchStatusScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = OnboardingSession.instance;
-    return ListenableBuilder(
+    return _LiveStatus(
+        child: ListenableBuilder(
       listenable: session,
       builder: (context, _) {
         final c = OnbColors.of(context);
@@ -433,6 +440,11 @@ class ChurchStatusScreen extends StatelessWidget {
                 'Dhehebu lako halikuweza kuthibitisha $name. Hakiki taarifa na '
                     'uwasilishe tena, au wasiliana na ofisi ya dhehebu.',
               ),
+              details: [
+                if (session.serverState?.churchReason case final reason?)
+                  _SummaryCard(
+                      rows: [(tr(context, 'Reason', 'Sababu'), reason)]),
+              ],
               actions: [
                 PrimaryButton(
                   label: tr(context, 'Edit and resubmit',
@@ -443,8 +455,73 @@ class ChurchStatusScreen extends StatelessWidget {
             );
         }
       },
+    ));
+  }
+}
+
+/// Ends a claim (or after a rejected one) and continues as a new member
+/// with the names already typed.
+Future<void> _continueAsNewMember(BuildContext context) async {
+  final session = OnboardingSession.instance;
+  final profile = session.profile;
+  if (profile == null) {
+    context.goNamed(OnbRoutes.basicProfile);
+    return;
+  }
+  final saved = await runGuarded(context, () async {
+    await OnboardingRepository.instance.createMyProfile(profile);
+    return true;
+  });
+  if (saved != true || !context.mounted) return;
+  session.setLinkStatus(RequestStatus.declined);
+  context.goNamed(session.intent == OnboardingIntent.registerChurch
+      ? OnbRoutes.createChurch
+      : OnbRoutes.findChurch);
+}
+
+/// Keeps a status screen current: checks the server every 15 seconds and
+/// whenever the app comes back to the foreground, so an approval shows up
+/// without a restart. Does nothing on sample data.
+class _LiveStatus extends StatefulWidget {
+  const _LiveStatus({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_LiveStatus> createState() => _LiveStatusState();
+}
+
+class _LiveStatusState extends State<_LiveStatus> with WidgetsBindingObserver {
+  Timer? _timer;
+
+  bool get _live => !OnboardingRepository.instance.isSample;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_live) return;
+    WidgetsBinding.instance.addObserver(this);
+    OnboardingSession.instance.sync();
+    _timer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => OnboardingSession.instance.sync(),
     );
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) OnboardingSession.instance.sync();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _SummaryCard extends StatelessWidget {

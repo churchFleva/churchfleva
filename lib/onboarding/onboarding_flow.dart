@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+
+import '/app/router.dart';
+import '/routes/home_route.dart';
+import 'l10n.dart';
+import 'models.dart';
+import 'onboarding_repository.dart';
+import 'onboarding_routes.dart';
+import 'onboarding_session.dart';
+
+/// Runs a backend call for a screen. On failure it shows a short message
+/// and returns null, so the screen can stop its spinner and stay put.
+Future<T?> runGuarded<T>(
+  BuildContext context,
+  Future<T> Function() action,
+) async {
+  try {
+    return await action();
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(friendlyError(context, e))));
+    }
+    return null;
+  }
+}
+
+/// A message people can act on for [error].
+String friendlyError(BuildContext context, Object error) {
+  final code = error is OnboardingException ? error.code : 'unknown';
+  return switch (code) {
+    'network' => tr(
+        context,
+        'No connection. Check your internet and try again.',
+        'Hakuna mtandao. Angalia intaneti yako na ujaribu tena.'),
+    'rate_limited' || 'too_many_requests' => tr(
+        context,
+        'Too many tries. Please wait a while and try again.',
+        'Majaribio mengi mno. Tafadhali subiri kidogo kisha ujaribu tena.'),
+    'not_signed_in' =>
+      tr(context, 'Please sign in again.', 'Tafadhali ingia tena.'),
+    'already_member' => tr(
+        context,
+        'You are already a member of another church. Ask for a transfer instead.',
+        'Tayari wewe ni mshirika wa kanisa lingine. Omba uhamisho badala yake.'),
+    'username_taken' => tr(context, 'That username is taken. Try another.',
+        'Jina hilo la mtumiaji limeshachukuliwa. Jaribu lingine.'),
+    'no_profile' => tr(context, 'Please finish your basic profile first.',
+        'Tafadhali kamilisha wasifu wako wa msingi kwanza.'),
+    _ => tr(context, 'Something went wrong. Please try again.',
+        'Kuna hitilafu. Tafadhali jaribu tena.'),
+  };
+}
+
+/// After sign-in (or on launch), takes the person to where they left off.
+/// Returns false when the server could not be reached; the caller then
+/// stays where it is (Home works offline with what it has).
+Future<bool> continueOnboarding(BuildContext context) async {
+  final session = OnboardingSession.instance;
+  final OnboardingState? state;
+  try {
+    state = await OnboardingRepository.instance.myState();
+  } catch (_) {
+    return false;
+  }
+  if (!context.mounted) return false;
+  if (state == null) return false;
+  session.applyState(state);
+
+  final route = nextOnboardingRoute(state, session.intent);
+  context.goNamed(route);
+  return true;
+}
+
+/// Where someone in [state] continues. Pure, so it can be tested.
+String nextOnboardingRoute(OnboardingState state, OnboardingIntent intent) {
+  // A claim waiting (or just decided) before they have their own record.
+  if (!state.hasProfile) {
+    return state.linkStatus == null
+        ? OnbRoutes.basicProfile
+        : OnbRoutes.linkStatus;
+  }
+  // A church they asked to register, still under review or rejected.
+  if (state.churchStatus != null &&
+      state.membershipStatus != RequestStatus.approved) {
+    return OnbRoutes.churchStatus;
+  }
+  switch (state.membershipStatus) {
+    case null:
+      return intent == OnboardingIntent.registerChurch
+          ? OnbRoutes.createChurch
+          : OnbRoutes.findChurch;
+    case RequestStatus.pending:
+    case RequestStatus.declined:
+      return OnbRoutes.membership;
+    case RequestStatus.approved:
+      // Complete profile can wait; Home keeps offering it.
+      return HomeRoute.routeName;
+  }
+}

@@ -69,26 +69,6 @@ String _normalizeIdentifier(String value) {
   return '+$digits';
 }
 
-String _cleanName(String value) {
-  final words = value
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.trim().isNotEmpty)
-      .map((part) {
-    final lower = part.toLowerCase();
-    return lower.isEmpty ? lower : lower[0].toUpperCase() + lower.substring(1);
-  }).toList();
-  return words.join(' ');
-}
-
-String _buildOfficialName(String first, String middle, String surname) {
-  return [
-    _cleanName(first),
-    if (_cleanName(middle).isNotEmpty) _cleanName(middle),
-    _cleanName(surname),
-  ].where((part) => part.isNotEmpty).join(' ');
-}
-
 String _slugUsername(String value) {
   final slug = value
       .trim()
@@ -362,53 +342,6 @@ class _SupabaseAuth {
     }
   }
 
-  Future<void> upsertPublicUser({
-    required String userId,
-    required String authProvider,
-    required String firstName,
-    required String surname,
-    required String preferredUsername,
-    required bool useOfficialNameAsDisplayName,
-    String? middleName,
-    String? phone,
-    String? email,
-    String? googleDisplayName,
-  }) async {
-    final officialFullName = _buildOfficialName(
-      firstName,
-      middleName ?? '',
-      surname,
-    );
-    final username = _slugUsername(preferredUsername);
-    final displayName =
-        useOfficialNameAsDisplayName ? officialFullName : username;
-
-    await _client.from('users').upsert({
-      'id': userId,
-      'first_name': _cleanName(firstName),
-      'middle_name': _cleanName(middleName ?? ''),
-      'surname': _cleanName(surname),
-      'last_name': _cleanName(surname),
-      'official_full_name': officialFullName,
-      'preferred_username': username,
-      'username': username,
-      'display_name': displayName,
-      'use_official_name_as_display_name': useOfficialNameAsDisplayName,
-      'display_name_source':
-          useOfficialNameAsDisplayName ? 'official_name' : 'username',
-      'phone': phone,
-      'email': email,
-      'auth_provider': authProvider,
-      'google_display_name': googleDisplayName,
-      'role': 'member',
-      'church_id': null,
-      'church_membership_status': 'not_connected',
-      'profile_complete': false,
-      'member_since': DateTime.now().toIso8601String().substring(0, 10),
-      'updated_at': DateTime.now().toIso8601String(),
-    }, onConflict: 'id');
-  }
-
   static Map<String, dynamic> sessionToMap(AuthResponse response) {
     final session = response.session;
     final user = response.user;
@@ -556,7 +489,6 @@ class _AuthenticationState extends State<Authentication> {
   String _pendingIdentifier = '';
   String _pendingPassword = '';
   bool _pendingIsEmail = false;
-  bool _pendingUseOfficialName = true;
 
   ImageProvider? _logo;
   ImageProvider? _googleLogo;
@@ -714,7 +646,6 @@ class _AuthenticationState extends State<Authentication> {
     _pendingIdentifier = id;
     _pendingPassword = password;
     _pendingIsEmail = isEmail;
-    _pendingUseOfficialName = useOfficialName;
     _otpContext = _OtpContext.signup;
     _go(_AuthScreen.otpVerify);
   }
@@ -735,19 +666,10 @@ class _AuthenticationState extends State<Authentication> {
           await _api!.phoneSignin(_pendingIdentifier, _pendingPassword);
     }
 
+    // The person record itself is created after the basic profile and the
+    // record check (docs/onboarding.md), so a claimed record is never
+    // duplicated. The names typed here prefill that step.
     final session = _SupabaseAuth.sessionToMap(signinResponse);
-    await _api!.upsertPublicUser(
-      userId: session['user_id'] as String,
-      authProvider: _pendingIsEmail ? 'email' : 'phone',
-      firstName: _pendingFirstName,
-      middleName: _pendingMiddleName,
-      surname: _pendingSurname,
-      preferredUsername: _pendingUsername,
-      useOfficialNameAsDisplayName: _pendingUseOfficialName,
-      phone: _pendingIsEmail ? null : _pendingIdentifier,
-      email: _pendingIsEmail ? _pendingIdentifier : null,
-    );
-
     await widget.onSignupNames?.call(
       _pendingFirstName,
       _pendingMiddleName,
@@ -833,17 +755,10 @@ class _AuthenticationState extends State<Authentication> {
           ? nameParts.sublist(1, nameParts.length - 1).join(' ')
           : '';
 
-      await _api!.upsertPublicUser(
-        userId: session['user_id'] as String,
-        authProvider: 'google',
-        firstName: firstName,
-        middleName: middleName,
-        surname: surname,
-        preferredUsername: username,
-        useOfficialNameAsDisplayName: false,
-        email: email,
-        googleDisplayName: displayName,
-      );
+      // Prefills the basic profile on a first Google sign-in.
+      if (account.displayName != null) {
+        await widget.onSignupNames?.call(firstName, middleName, surname);
+      }
 
       await widget.onGoogleSignInSuccess?.call(
         session['access_token'] as String?,
@@ -907,16 +822,9 @@ class _AuthenticationState extends State<Authentication> {
       final displayName =
           [firstName, surname].where((part) => part.isNotEmpty).join(' ');
 
+      // Prefills the basic profile on a first Apple sign-in.
       if (firstName.isNotEmpty || surname.isNotEmpty) {
-        await _api!.upsertPublicUser(
-          userId: session['user_id'] as String,
-          authProvider: 'apple',
-          firstName: firstName.isNotEmpty ? firstName : username,
-          surname: surname.isNotEmpty ? surname : username,
-          preferredUsername: username,
-          useOfficialNameAsDisplayName: true,
-          email: email.isNotEmpty ? email : null,
-        );
+        await widget.onSignupNames?.call(firstName, '', surname);
       }
 
       await widget.onAppleSignInSuccess?.call(

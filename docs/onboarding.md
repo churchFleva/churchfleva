@@ -322,9 +322,10 @@ Rules:
 - Every link, rejection and admin override is written to `audit_logs`.
 - A login can be attached to only one record, and a record to only one login.
 
-## Database changes needed
+## Database changes
 
-The current schema cannot support Scenarios 4 to 6 yet:
+Made in `supabase/migrations/20261119090000_onboarding_backend.sql`. The
+schema before it could not support Scenarios 4 to 6:
 
 | Problem today | Change |
 | --- | --- |
@@ -334,15 +335,45 @@ The current schema cannot support Scenarios 4 to 6 yet:
 | Nothing tracks who created a record or manages a dependant | Add `users.record_source` (`self`, `church`, `guardian`), `created_by`, and a `guardians` link (guardian ↔ dependant). |
 | Nothing tracks claim requests | New `account_link_requests`: record, login, matched signals, confirmer, status, decided by and when, reason. |
 | Church creation details (who asked, on whose behalf) have nowhere to go | New `church_creation_requests`: applicant, is Senior Pastor, pastor's names and phone, church draft, status, reviewer. |
-| Guest upgrade | Use Supabase anonymous sign-in for guests and upgrade the same auth user on sign-up. |
+| Guest upgrade | Use Supabase anonymous sign-in for guests and upgrade the same auth user on sign-up. (Not done yet: guests browse with the public key.) |
+| Most tables had no row level security, so the public key could read and change them | RLS on every table. Reference data and churches are readable by anyone; people read only their own rows; every write goes through the functions below. |
+
+## Backend functions
+
+The app never writes onboarding tables directly. It calls these database
+functions (through `SupabaseOnboardingRepository`), and each one checks who
+is calling:
+
+| Function | Who | Does |
+| --- | --- | --- |
+| `list_domains`, `list_filter_units`, `search_churches`, `get_church`, `setup_suggestions` | Anyone | Denominations with their labels, filter units, church search (name, unit, distance) and one church with its cells, groups and departments |
+| `my_onboarding_state` | Signed in | Profile, membership, claim and church request, so any device resumes at the right step |
+| `create_my_profile` | Signed in | The basic profile as the person's own record (also "continue as a new member") |
+| `find_record_candidates`, `claim_record` | Signed in | Masked matches and the partial link; 20 searches an hour, 5 wrong answers a day |
+| `request_to_join`, `submit_church`, `save_church_setup`, `save_my_profile`, `church_families` | Signed in | Joining, registering and setting up a church, Complete profile, families of one's church |
+| `decide_membership`, `decide_link` | Church admin (or guardian, for a child's link) | Approve or decline; written to `audit_logs` |
+| `decide_church` | Domain admin, or a platform role that can verify churches | Verify or reject a church |
+
+Until the admin screens exist, approvals are made by calling the `decide_*`
+functions as an admin (or from the Supabase SQL editor).
+
+### Trying it locally
+
+`supabase start` runs the backend in Docker; `supabase db reset` applies the
+migrations and `supabase/seed.sql` (sample denominations, churches and
+records with no login: Grace Anna Mollel, born 14 March 1990, and her son
+Joseph Mollel, phone ending 0777). Point the app at it with
+`--dart-define=SUPABASE_URL=http://127.0.0.1:54321` and the local anon key
+from `supabase status`. The seed never reaches the live project.
 
 ## Screens
 
-The member and guest screens are built UI-first in `lib/onboarding/`, on
-sample data behind `OnboardingRepository` (see `sample_onboarding_repository.dart`
-for the sample records and answers). Open `/onboarding` in a debug build, or a
-web build made with `--dart-define=UI_PREVIEW=true`, to start any scenario;
-"Preview only" panels simulate approvals and rejections.
+The member and guest screens are in `lib/onboarding/` and talk to the
+backend through `OnboardingRepository`. Real sign-ins use Supabase; the
+design preview (`/onboarding` in a debug build, or a web build made with
+`--dart-define=UI_PREVIEW=true`) and test accounts use sample data (see
+`sample_onboarding_repository.dart`), where "Preview only" panels simulate
+approvals and rejections.
 
 | Screen | Status |
 | --- | --- |
@@ -358,7 +389,7 @@ web build made with `--dart-define=UI_PREVIEW=true`, to start any scenario;
 | Guest: choose domain, choose church, guest home | Built (`guest_domain_screen.dart`, `find_church_screen.dart`, `lib/routes/guest_home_route.dart`) |
 | Complete profile | Exists; now receives the joined church's cells, groups and departments and the basic-profile names |
 | Admin: add member without the app, add dependant, approve members and links, review church requests | Not built yet |
-| Supabase `OnboardingRepository` and the schema changes above | Not built yet |
+| Supabase `OnboardingRepository` and the schema changes above | Built (`supabase_onboarding_repository.dart`, the migration above). Status screens check for approvals every 15 seconds |
 
 ## Decisions to confirm
 

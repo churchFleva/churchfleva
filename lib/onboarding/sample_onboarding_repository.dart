@@ -342,6 +342,15 @@ class SampleOnboardingRepository implements OnboardingRepository {
       name.toLowerCase().trim().split(RegExp(r'\s+')).join(' ');
 
   @override
+  bool get isSample => true;
+
+  @override
+  Future<OnboardingState?> myState() async => null;
+
+  @override
+  Future<List<ChurchOption>> churchFamilies(String churchId) async => const [];
+
+  @override
   Future<List<Domain>> domains({bool guestOnly = false}) async {
     await Future<void>.delayed(_delay);
     return _domains.where((d) => !guestOnly || d.allowGuest).toList();
@@ -418,6 +427,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
   @override
   Future<ClaimOutcome> claimRecord(
     RecordCandidate candidate, {
+    required BasicProfile profile,
     DateTime? dateOfBirth,
     String? phoneLast4,
   }) async {
@@ -449,8 +459,10 @@ class SampleOnboardingRepository implements OnboardingRepository {
   Future<void> requestToJoin(Church church) => Future<void>.delayed(_delay);
 
   @override
-  Future<void> submitChurch(ChurchDraft draft) =>
-      Future<void>.delayed(_delay * 2);
+  Future<String> submitChurch(ChurchDraft draft) async {
+    await Future<void>.delayed(_delay * 2);
+    return draft.churchId ??= 'c-new';
+  }
 
   @override
   Future<ChurchSetupSuggestions> setupSuggestions(String? domainId) async {

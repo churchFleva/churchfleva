@@ -6,6 +6,7 @@ import '/app/edition.dart';
 import '/app/router.dart';
 import '../l10n.dart';
 import '../models.dart';
+import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
@@ -81,9 +82,13 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
   }
 
   Future<void> _loadDomains() async {
-    _domains = await _repo.domains();
+    _domains = await runGuarded(context, () => _repo.domains()) ?? const [];
+    if (!mounted) return;
     if (_dedicated) {
-      _draft.domainId = AppEdition.current.domainId;
+      _draft.domainId = _domains
+          .where((d) => d.matches(AppEdition.current.domainId))
+          .firstOrNull
+          ?.id;
     } else {
       _draft.domainId ??= _domains.isNotEmpty ? _domains.first.id : null;
     }
@@ -93,7 +98,9 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
   Future<void> _loadUnits() async {
     _units = _draft.domainId == null
         ? []
-        : await _repo.filterUnits(_draft.domainId!);
+        : await runGuarded(
+                context, () => _repo.filterUnits(_draft.domainId!)) ??
+            const [];
     if (_units.every((u) => u.id != _draft.unitId)) _draft.unitId = null;
     if (mounted) setState(() {});
   }
@@ -152,8 +159,10 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
       return;
     }
     setState(() => _busy = true);
-    await _repo.submitChurch(_draft);
+    final id = await runGuarded(context, () => _repo.submitChurch(_draft));
     if (!mounted) return;
+    setState(() => _busy = false);
+    if (id == null) return;
     _session.setChurchDraft(_draft, RequestStatus.pending);
     context.goNamed(OnbRoutes.churchStatus);
   }

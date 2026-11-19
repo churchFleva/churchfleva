@@ -4,19 +4,84 @@ import '/app/app.dart';
 import '/app/config.dart';
 import '/app/router.dart';
 import '/app/theme.dart';
+import '/backend/supabase.dart';
+import '/onboarding/onboarding_flow.dart';
+import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_routes.dart';
+import '/onboarding/onboarding_session.dart';
 import '/routes/authentication_route.dart';
 import '/routes/complete_profile_route.dart';
 import '/widgets/home_page.dart';
 
-class HomeRoute extends StatelessWidget {
+class HomeRoute extends StatefulWidget {
   const HomeRoute({super.key});
 
   static const String routeName = 'HomePage';
   static const String routePath = '/homePage';
 
   @override
+  State<HomeRoute> createState() => _HomeRouteState();
+}
+
+class _HomeRouteState extends State<HomeRoute> {
+  /// Once per launch: someone already signed in who hasn't finished
+  /// onboarding (no profile, request pending...) continues there.
+  static bool _checkedOnLaunch = false;
+
+  final _session = OnboardingSession.instance;
+
+  /// True while checking where a returning person should be, so Home does
+  /// not flash before they are sent on.
+  bool _resuming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _session.addListener(_refresh);
+    final signedIn = Supabase.instance.client.auth.currentSession != null;
+    if (!_checkedOnLaunch &&
+        signedIn &&
+        !OnboardingRepository.instance.isSample) {
+      _checkedOnLaunch = true;
+      _resuming = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _resume());
+    }
+  }
+
+  Future<void> _resume() async {
+    // Offline or slow: show Home after a few seconds anyway.
+    await _session.sync().timeout(const Duration(seconds: 6), onTimeout: () {});
+    if (!mounted) return;
+    final state = _session.serverState;
+    final route =
+        state == null ? null : nextOnboardingRoute(state, _session.intent);
+    if (route != null && route != HomeRoute.routeName) {
+      context.goNamed(route);
+    } else {
+      setState(() => _resuming = false);
+    }
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _session.removeListener(_refresh);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_resuming) {
+      return Scaffold(
+        backgroundColor: AppColors.of(context).primaryBackground,
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    final state = _session.serverState;
+    final church = _session.church;
     // Screens that don't exist yet say so instead of opening something else.
     Future<void> comingSoon(String what) async =>
         ScaffoldMessenger.of(context).showSnackBar(
@@ -32,11 +97,11 @@ class HomeRoute extends StatelessWidget {
             width: double.infinity,
             height: double.infinity,
             userAvatarUrl: AppImages.defaultAvatar,
-            churchName: 'KLPT Bethelehemu Boko',
+            churchName: church?.name ?? 'KLPT Bethelehemu Boko',
             churchLogoUrl: AppImages.churchLogo,
-            profileComplete: true,
-            hasAdminRole: true,
-            isChurchVerified: false,
+            profileComplete: state?.profileComplete ?? true,
+            hasAdminRole: state?.isChurchAdmin ?? true,
+            isChurchVerified: church?.isVerified ?? false,
             semanticColor: AppColors.of(context).semantic,
             salutation: 'Shalom',
             onNavigateDrawer: () async {},

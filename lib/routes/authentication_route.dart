@@ -4,6 +4,8 @@ import '/app/app.dart';
 import '/app/config.dart';
 import '/app/router.dart';
 import '/app/theme.dart';
+import '/onboarding/onboarding_flow.dart';
+import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_routes.dart';
 import '/onboarding/onboarding_session.dart';
 import '/routes/home_route.dart';
@@ -19,9 +21,13 @@ class AuthenticationRoute extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Returning members go home; Home routes anyone without a verified
-    // membership to the right onboarding step once the backend is wired.
-    Future<void> toHome() async => context.goNamed(HomeRoute.routeName);
+    // Everyone continues where they left off: basic profile, a pending
+    // request, or Home. Offline, Home shows what it has.
+    Future<void> toHome() async {
+      OnboardingRepository.useBackend();
+      final routed = await continueOnboarding(context);
+      if (!routed && context.mounted) context.goNamed(HomeRoute.routeName);
+    }
 
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
@@ -41,8 +47,10 @@ class AuthenticationRoute extends StatelessWidget {
                     toHome(),
             // A new account continues with the basic profile.
             onSignupSuccess: (accessToken, refreshToken, expiresAt, expiresIn,
-                    userId, phone, email, username, authProvider) async =>
-                context.goNamed(OnbRoutes.basicProfile),
+                userId, phone, email, username, authProvider) async {
+              OnboardingRepository.useBackend();
+              context.goNamed(OnbRoutes.basicProfile);
+            },
             onGoogleSignInSuccess: (accessToken, refreshToken, userId, email,
                     displayName, expiresIn, expiresAt) =>
                 toHome(),
@@ -99,6 +107,7 @@ Future<void> _startTestAccount(BuildContext context) async {
     ),
   );
   if (choice == null || !context.mounted) return;
+  OnboardingRepository.useSampleData();
   final session = OnboardingSession.instance
     ..reset()
     ..setSignupNames(choice.first, choice.middle, choice.surname);

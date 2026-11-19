@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '/app/router.dart';
 import '../l10n.dart';
 import '../models.dart';
+import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_session.dart';
 import '../widgets/onboarding_ui.dart';
@@ -42,7 +43,7 @@ class _ChurchSetupScreenState extends State<ChurchSetupScreen> {
     _about.text = _draft.about;
     _repo.setupSuggestions(_draft.domainId).then((s) {
       if (mounted) setState(() => _suggestions = s);
-    });
+    }).catchError((Object _) {});
   }
 
   @override
@@ -61,8 +62,11 @@ class _ChurchSetupScreenState extends State<ChurchSetupScreen> {
       ..email = _email.text.trim()
       ..about = _about.text.trim();
     setState(() => _busy = true);
-    await _repo.saveChurchSetup(_draft);
+    final saved = await runGuarded(
+        context, () => _repo.saveChurchSetup(_draft).then((_) => true));
     if (!mounted) return;
+    setState(() => _busy = false);
+    if (saved != true) return;
     _session.setChurchDraft(
         _draft, _session.churchStatus ?? RequestStatus.pending);
     context.safePop();

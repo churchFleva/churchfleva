@@ -6,6 +6,7 @@ import '/app/router.dart';
 import '/routes/authentication_route.dart';
 import '/routes/complete_profile_route.dart';
 import '../models.dart';
+import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
 import '../sample_onboarding_repository.dart';
@@ -26,6 +27,7 @@ class FlowPreviewScreen extends StatelessWidget {
     final s = OnboardingSession.instance;
 
     void start(String route, [void Function()? setup]) {
+      OnboardingRepository.useSampleData();
       s.reset();
       setup?.call();
       context.pushNamed(route);
@@ -36,6 +38,7 @@ class FlowPreviewScreen extends StatelessWidget {
       RequestStatus status, {
       String? reason,
     }) async {
+      OnboardingRepository.useSampleData();
       s.reset();
       s.setMembership(await _boko(), status, reason: reason);
       if (context.mounted) context.pushNamed(route);
@@ -192,6 +195,7 @@ class FlowPreviewScreen extends StatelessWidget {
             'Complete profile',
             "The 5 steps, using KLPT Bethelehemu Boko's cells and groups.",
             () async {
+              OnboardingRepository.useSampleData();
               s.reset();
               s.setMembership(await _boko(), RequestStatus.approved);
               if (context.mounted) {

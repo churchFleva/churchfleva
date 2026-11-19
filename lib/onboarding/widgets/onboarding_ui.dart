@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n.dart';
 import '../models.dart';
+import '../onboarding_repository.dart';
 import '../onboarding_session.dart';
 
 /// Colour tokens for the onboarding screens, readable in light and dark.
@@ -791,7 +792,11 @@ class PreviewPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!OnboardingSession.previewTools) return const SizedBox.shrink();
+    // Simulated approvals only make sense on sample data.
+    if (!OnboardingSession.previewTools ||
+        !OnboardingRepository.instance.isSample) {
+      return const SizedBox.shrink();
+    }
     final c = OnbColors.of(context);
     return Container(
       margin: const EdgeInsets.only(top: 8, bottom: 12),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '/app/router.dart';
 import '../l10n.dart';
 import '../models.dart';
+import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
@@ -38,16 +39,18 @@ class _RecordCheckScreenState extends State<RecordCheckScreen> {
     final profile = _session.profile;
     final list = profile == null
         ? <RecordCandidate>[]
-        : await _repo.findRecordCandidates(profile);
-    if (mounted) setState(() => _candidates = list);
+        : await runGuarded(context, () => _repo.findRecordCandidates(profile));
+    if (mounted) setState(() => _candidates = list ?? const []);
   }
 
   Future<void> _continue() async {
     if (_choice == '') {
       setState(() => _busy = true);
-      await _repo.createMyProfile(_session.profile!);
+      final saved = await runGuarded(context,
+          () => _repo.createMyProfile(_session.profile!).then((_) => true));
       if (!mounted) return;
       setState(() => _busy = false);
+      if (saved != true) return;
       context.pushNamed(
         _session.intent == OnboardingIntent.registerChurch
             ? OnbRoutes.createChurch
@@ -358,14 +361,23 @@ class _ClaimSheetState extends State<_ClaimSheet> {
       _busy = true;
       _error = null;
     });
-    final outcome = await OnboardingRepository.instance.claimRecord(
-      widget.candidate,
-      dateOfBirth: _dob,
-      phoneLast4: _last4.text,
-    );
+    final profile = OnboardingSession.instance.profile;
+    final outcome = profile == null
+        ? null
+        : await runGuarded(
+            context,
+            () => OnboardingRepository.instance.claimRecord(
+              widget.candidate,
+              profile: profile,
+              dateOfBirth: _dob,
+              phoneLast4: _last4.text,
+            ),
+          );
     if (!mounted) return;
     setState(() => _busy = false);
     switch (outcome) {
+      case null:
+        return;
       case ClaimOutcome.partialLink:
         Navigator.of(context).pop(true);
       case ClaimOutcome.wrongAnswer:

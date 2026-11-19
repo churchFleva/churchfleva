@@ -8,6 +8,7 @@ import '/app/router.dart';
 import '../l10n.dart';
 import '../location.dart';
 import '../models.dart';
+import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
@@ -70,11 +71,17 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
   }
 
   Future<void> _init() async {
-    final all = await _repo.domains(guestOnly: widget.guestMode);
+    final all = await runGuarded(
+        context, () => _repo.domains(guestOnly: widget.guestMode));
+    if (!mounted) return;
+    if (all == null) {
+      setState(() => _results = const []);
+      return;
+    }
     if (_dedicated) {
       // A dedicated app belongs to one denomination: never ask for it.
       _domain =
-          all.where((d) => d.id == AppEdition.current.domainId).firstOrNull;
+          all.where((d) => d.matches(AppEdition.current.domainId)).firstOrNull;
     } else {
       _domains = all;
     }
@@ -83,15 +90,22 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
 
   Future<void> _search() async {
     setState(() => _results = null);
-    final list = await _repo.searchChurches(
-      domainId: _domain?.id,
-      query: _query.text,
-      nearLatitude: _near?.latitude,
-      nearLongitude: _near?.longitude,
-      radiusKm: _placeName != null ? _radiusKm : null,
-      guestOnly: widget.guestMode,
+    final list = await runGuarded(
+      context,
+      () => _repo.searchChurches(
+        domainId: _domain?.id,
+        query: _query.text,
+        nearLatitude: _near?.latitude,
+        nearLongitude: _near?.longitude,
+        radiusKm: _placeName != null ? _radiusKm : null,
+        guestOnly: widget.guestMode,
+      ),
     );
     if (!mounted) return;
+    if (list == null) {
+      setState(() => _results = const []);
+      return;
+    }
     // In the shared app, guests only see denominations that allow them.
     final allowed = _domains.map((d) => d.id).toSet();
     setState(() => _results = _dedicated || allowed.isEmpty
@@ -181,9 +195,11 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
             _session.setGuest(church: church);
             context.goNamed(OnbRoutes.guestHome);
           } else {
-            await _repo.requestToJoin(church);
+            final sent = await runGuarded(
+                context, () => _repo.requestToJoin(church).then((_) => true));
+            if (sent != true || !mounted) return;
             _session.setMembership(church, RequestStatus.pending);
-            if (mounted) context.goNamed(OnbRoutes.membership);
+            context.goNamed(OnbRoutes.membership);
           }
         },
       ),
@@ -446,7 +462,7 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
             ChurchCard(
               church: church,
               denomination: _denominationOf(church),
-              distanceKm: near == null
+              distanceKm: near == null || !church.hasLocation
                   ? null
                   : kmBetween(near, LatLng(church.latitude, church.longitude)),
               onTap: () => _openChurch(church),
@@ -688,7 +704,17 @@ class _QrSheetState extends State<_QrSheet> {
       _busy = true;
       _error = null;
     });
-    final church = await OnboardingRepository.instance.churchByCode(_code.text);
+    Church? church;
+    try {
+      church = await OnboardingRepository.instance.churchByCode(_code.text);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = friendlyError(context, e);
+      });
+      return;
+    }
     if (!mounted) return;
     if (church == null) {
       setState(() {
