@@ -70,10 +70,12 @@ profile on any new device.
 
 ## Scenario 1: guest
 
-1. **Browse as guest** → **choose a domain** (KLPT, TAG, ...). Only domains
-   with `allow_guest` are listed. If there is only one, skip this step.
-2. **Choose a church**: search, filter by the domain's own levels (for KLPT,
-   Province), or Near me. Only churches that allow guests are listed.
+1. **Browse as guest** goes straight to a **list of churches** that welcome
+   guests. In the shared app each church shows its denomination, and
+   denomination is a filter like location (All, KLPT, TAG, ...); a dedicated
+   app only lists its own churches.
+2. **Narrow it down**: search, filter by location, Near me, or switch to the
+   map (see [Location](#location)).
 3. **Guest home** for that church: public sermons, Word of the Day, news and
    events as the church allows (`allow_guest_*`). A banner keeps offering
    **Create account**. The guest can switch church at any time.
@@ -251,6 +253,31 @@ duplicate:
 | Changed phone number | Signed in: verify the new number in Settings. Lost access entirely: the church admin re-links the record to a new login (audited) |
 | Member of a church that is still pending verification | Can join and wait; notified when the church is verified |
 | Wants to move church | Transfer, not re-registration. See [membership.md](membership.md#member-transfer) |
+
+## Location
+
+Location works like a ride-hailing app (Bolt): **search a place, or use GPS,
+then a map pin**, instead of picking from country, region and district
+lists. It scales to any country without maintaining place lists.
+
+- **Finding churches**: "Search area" (type a place, e.g. Mbezi Beach) shows
+  churches within 50 km, nearest first; **Near me** does the same from the
+  phone's GPS. Results show distances, and a **List / Map** switch shows
+  churches as pins.
+- **Registering a church** requires its location: search the area, move the
+  map until the fixed pin sits on the building (or "Use my location"), and
+  the **address under the pin** fills in the church's street, area and city
+  (still editable). Church setup shows the pin and lets the admin move it.
+- **Area filters later**: regions and districts can be derived from the pin
+  on the server (PostGIS point-in-polygon against official boundaries) for
+  statistics and leadership reports, without asking users.
+- **Services** (`lib/onboarding/place_search.dart`, `lib/app/config.dart`):
+  maps use `flutter_map`; place search and address lookup use Photon
+  (OpenStreetMap data, no key). Both public servers are for development
+  only. Production needs a tile provider (MapTiler, Stadia, Mapbox) via
+  `--dart-define=MAP_TILE_URL=...`, and either a self-hosted Photon
+  (`PLACE_SEARCH_URL`) or a paid search provider (Google Places, Mapbox)
+  behind the same `PlaceSearchService` interface. GPS uses `geolocator`.
 
 ## Privacy on the basic profile
 

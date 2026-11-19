@@ -21,7 +21,10 @@ class ChurchFlevaApp extends StatefulWidget {
 }
 
 class ChurchFlevaAppState extends State<ChurchFlevaApp> {
-  Locale? _locale;
+  // Null until the user chooses, so the phone's language (English or
+  // Kiswahili) is used.
+  Locale? _locale =
+      AppTheme.savedLanguage == null ? null : Locale(AppTheme.savedLanguage!);
   ThemeMode _themeMode = AppTheme.savedThemeMode;
 
   late final AppStateNotifier _appState = AppStateNotifier.instance;
@@ -49,6 +52,7 @@ class ChurchFlevaAppState extends State<ChurchFlevaApp> {
   void setLocale(String languageCode) {
     if (!mounted) return;
     setState(() => _locale = Locale(languageCode));
+    AppTheme.saveLanguage(languageCode);
   }
 
   void setThemeMode(ThemeMode mode) {

@@ -23,6 +23,10 @@ class OnboardingSession extends ChangeNotifier {
 
   BasicProfile? profile;
 
+  /// Official names typed on Create account, used to prefill the basic
+  /// profile so they are not asked for twice.
+  (String first, String middle, String surname)? signupNames;
+
   /// The record the person said was theirs (partial link), if any.
   RecordCandidate? claimedRecord;
   RequestStatus? linkStatus;
@@ -73,6 +77,11 @@ class OnboardingSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSignupNames(String first, String middle, String surname) {
+    signupNames = (first, middle, surname);
+    notifyListeners();
+  }
+
   void setIntent(OnboardingIntent value) {
     intent = value;
     notifyListeners();
@@ -81,6 +90,7 @@ class OnboardingSession extends ChangeNotifier {
   void reset() {
     intent = OnboardingIntent.joinChurch;
     profile = null;
+    signupNames = null;
     claimedRecord = null;
     linkStatus = null;
     church = null;

@@ -6,6 +6,7 @@ import '../models.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_session.dart';
 import '../widgets/onboarding_ui.dart';
+import 'create_church_screen.dart' show ChurchPinCard, pickChurchPin;
 
 /// Set up a newly registered church while it waits for verification:
 /// location and contact, services, about, and its first cells, departments
@@ -114,7 +115,16 @@ class _ChurchSetupScreenState extends State<ChurchSetupScreen> {
               label: tr(context, 'Church email', 'Barua pepe ya kanisa'),
               keyboardType: TextInputType.emailAddress,
             ),
-            const _MapPinPlaceholder(),
+            ChurchPinCard(
+              draft: _draft,
+              onPick: () async {
+                if (!await pickChurchPin(context, _draft)) return;
+                setState(() {
+                  _address.text = _draft.address;
+                  _city.text = _draft.city;
+                });
+              },
+            ),
           ],
         ),
         _ListEditor(
@@ -175,36 +185,6 @@ class _ChurchSetupScreenState extends State<ChurchSetupScreen> {
           onChanged: () => setState(() {}),
         ),
       ],
-    );
-  }
-}
-
-class _MapPinPlaceholder extends StatelessWidget {
-  const _MapPinPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = OnbColors.of(context);
-    return Container(
-      height: 96,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: c.bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.line),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.add_location_alt_outlined, color: c.muted),
-          const SizedBox(width: 8),
-          Text(
-            tr(context, 'Map pin: set it on the phone app',
-                'Alama ya ramani: iweke kwenye programu ya simu'),
-            style: TextStyle(color: c.muted, fontSize: 13),
-          ),
-        ],
-      ),
     );
   }
 }

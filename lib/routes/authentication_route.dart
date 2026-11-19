@@ -53,6 +53,13 @@ class AuthenticationRoute extends StatelessWidget {
             // profile leads to church registration instead of Find church.
             onRegisterChurch: () async => OnboardingSession.instance
                 .setIntent(OnboardingIntent.registerChurch),
+            onSignupNames: (first, middle, surname) async => OnboardingSession
+                .instance
+                .setSignupNames(first, middle, surname),
+            languageChosen: AppTheme.savedLanguage != null,
+            onTestAccount: OnboardingSession.previewTools
+                ? () => _startTestAccount(context)
+                : null,
             onGuestContinue: () async =>
                 context.pushNamed(OnbRoutes.guestDomain),
             onEnglish: () async => setAppLanguage(context, 'en'),
@@ -66,4 +73,81 @@ class AuthenticationRoute extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Test builds only: continue exactly as someone who has just created an
+/// account, without touching Supabase. The names decide what happens next
+/// (see SampleOnboardingRepository for the records they match).
+Future<void> _startTestAccount(BuildContext context) async {
+  final choice = await showModalBottomSheet<_TestAccount>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final account in _TestAccount.values)
+            ListTile(
+              leading: Icon(account.icon),
+              title: Text(account.title),
+              subtitle: Text(account.subtitle),
+              onTap: () => Navigator.of(sheetContext).pop(account),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  final session = OnboardingSession.instance
+    ..reset()
+    ..setSignupNames(choice.first, choice.middle, choice.surname);
+  if (choice == _TestAccount.pastor) {
+    session.setIntent(OnboardingIntent.registerChurch);
+  }
+  context.goNamed(OnbRoutes.basicProfile);
+}
+
+enum _TestAccount {
+  newMember(
+    Icons.person_add_alt_1_rounded,
+    'New member',
+    'Just signed up. No church record, so: find your church and ask to join.',
+    'Neema',
+    'Grace',
+    'Mwakalinga',
+  ),
+  hasRecord(
+    Icons.manage_search_rounded,
+    'Member the church already registered',
+    'Grace Anna Mollel: "Is this you?" finds her record. '
+        'Boko date of birth: 14 Mar 1990.',
+    'Grace',
+    'Anna',
+    'Mollel',
+  ),
+  pastor(
+    Icons.person_pin_rounded,
+    'Senior Pastor registering a church',
+    'Signed up through "Registering your church?".',
+    'Samuel',
+    'Peter',
+    'Lyimo',
+  );
+
+  const _TestAccount(
+    this.icon,
+    this.title,
+    this.subtitle,
+    this.first,
+    this.middle,
+    this.surname,
+  );
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String first;
+  final String middle;
+  final String surname;
 }

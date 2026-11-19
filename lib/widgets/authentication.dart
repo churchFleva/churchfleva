@@ -181,6 +181,26 @@ class _L {
   String get registeringChurch =>
       t('Registering your church? ', 'Unasajili kanisa lako? ');
   String get startHere => t('Start here', 'Anza hapa');
+  String get orContinueWith => t('or continue with', 'au endelea na');
+  String get stepPersonal => t('Personal info', 'Taarifa binafsi');
+  String get stepAccount => t('Account', 'Akaunti');
+  String stepOf(int step, int total) =>
+      t('Step $step of $total', 'Hatua $step kati ya $total');
+  String get personalSubtitle => t(
+        'Your official names, as your church knows you.',
+        'Majina yako rasmi, kama kanisa lako linavyokujua.',
+      );
+  String get accountSubtitle => t(
+        'How you will sign in. We send a code once to verify your phone or email.',
+        'Jinsi utakavyoingia. Tutatuma msimbo mara moja kuthibitisha simu au barua pepe.',
+      );
+  String get next => t('Next', 'Endelea');
+  String get testAccount =>
+      t('Use a test account', 'Tumia akaunti ya majaribio');
+  String get testAccountSub => t(
+        'Test builds only. Skips sign-up, nothing is saved.',
+        'Kwa majaribio tu. Inaruka usajili, hakuna kinachohifadhiwa.',
+      );
   String get browseGuest => t('Browse as guest', 'Tembelea bila akaunti');
   String get guestSub => t('View public content. Sign in anytime.',
       'Ona maudhui ya umma. Ingia wakati wowote.');
@@ -424,6 +444,9 @@ class Authentication extends StatefulWidget {
     this.onGoogleSignInSuccess,
     this.onAppleSignInSuccess,
     this.onRegisterChurch,
+    this.onSignupNames,
+    this.onTestAccount,
+    this.languageChosen = false,
     this.onGuestContinue,
     this.onEnglish,
     this.onKiswahili,
@@ -481,6 +504,19 @@ class Authentication extends StatefulWidget {
   /// to register their church. Called before the Create account screen
   /// opens, so the app can route to church registration after sign-up.
   final Future Function()? onRegisterChurch;
+
+  /// The official names entered on Create account, handed on right before
+  /// [onSignupSuccess] so the next step does not ask for them again.
+  final Future Function(String firstName, String middleName, String surname)?
+      onSignupNames;
+
+  /// Test builds only: continue as a test account without signing up.
+  /// The button is hidden when this is null.
+  final Future Function()? onTestAccount;
+
+  /// True once the user has picked a language; the language screen is then
+  /// skipped (it stays reachable from the globe button on sign-in).
+  final bool languageChosen;
   final Future Function()? onGuestContinue;
   final Future Function()? onEnglish;
   final Future Function()? onKiswahili;
@@ -530,6 +566,7 @@ class _AuthenticationState extends State<Authentication> {
   @override
   void initState() {
     super.initState();
+    if (widget.languageChosen) _screen = _AuthScreen.login;
     _initSupabase();
     _applyUiPreview();
   }
@@ -711,6 +748,11 @@ class _AuthenticationState extends State<Authentication> {
       email: _pendingIsEmail ? _pendingIdentifier : null,
     );
 
+    await widget.onSignupNames?.call(
+      _pendingFirstName,
+      _pendingMiddleName,
+      _pendingSurname,
+    );
     await widget.onSignupSuccess?.call(
       session['access_token'] as String,
       session['refresh_token'] as String,
@@ -951,6 +993,7 @@ class _AuthenticationState extends State<Authentication> {
           onGoogle: _handleGoogle,
           onApple: _handleApple,
           onGuest: widget.onGuestContinue,
+          onTestAccount: widget.onTestAccount,
           onLanguage: () => _go(_AuthScreen.language),
         );
         break;
@@ -1110,6 +1153,7 @@ class _LoginScreen extends StatefulWidget {
     required this.onLanguage,
     this.onGuest,
     this.onRegisterChurch,
+    this.onTestAccount,
     this.logo,
     this.logoLoading = false,
     this.googleLogo,
@@ -1128,6 +1172,7 @@ class _LoginScreen extends StatefulWidget {
   final VoidCallback onLanguage;
   final Future Function()? onGuest;
   final VoidCallback? onRegisterChurch;
+  final Future Function()? onTestAccount;
   final ImageProvider? logo;
   final bool logoLoading;
   final ImageProvider? googleLogo;
@@ -1250,20 +1295,36 @@ class _LoginScreenState extends State<_LoginScreen> {
             onTap: _submit,
           ),
           const SizedBox(height: 16),
-          _GoogleButton(
-            label: widget.l.continueGoogle,
-            isDark: widget.isDark,
-            loading: widget.googleLoading,
-            logo: widget.googleLogo,
-            logoLoading: widget.googleLogoLoading,
-            onTap: widget.onGoogle,
-          ),
-          const SizedBox(height: 12),
-          _AppleButton(
-            label: widget.l.continueApple,
-            isDark: widget.isDark,
-            loading: widget.appleLoading,
-            onTap: widget.onApple,
+          _OrDivider(isDark: widget.isDark, text: widget.l.orContinueWith),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _SocialLogoButton(
+                  semanticLabel: widget.l.continueGoogle,
+                  isDark: widget.isDark,
+                  loading: widget.googleLoading,
+                  onTap: widget.onGoogle,
+                  child: widget.googleLogo != null && !widget.googleLogoLoading
+                      ? Image(image: widget.googleLogo!, width: 24, height: 24)
+                      : const Icon(Icons.g_mobiledata_rounded, size: 32),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _SocialLogoButton(
+                  semanticLabel: widget.l.continueApple,
+                  isDark: widget.isDark,
+                  loading: widget.appleLoading,
+                  onTap: widget.onApple,
+                  child: Icon(
+                    Icons.apple,
+                    size: 28,
+                    color: widget.isDark ? Colors.white : Colors.black,
+                  ),
+                ),
+              ),
+            ],
           ),
           if (widget.onGuest != null) ...[
             const SizedBox(height: 14),
@@ -1272,6 +1333,16 @@ class _LoginScreenState extends State<_LoginScreen> {
               title: widget.l.browseGuest,
               subtitle: widget.l.guestSub,
               onTap: () => widget.onGuest?.call(),
+            ),
+          ],
+          if (widget.onTestAccount != null) ...[
+            const SizedBox(height: 10),
+            _GuestButton(
+              isDark: widget.isDark,
+              icon: Icons.science_outlined,
+              title: widget.l.testAccount,
+              subtitle: widget.l.testAccountSub,
+              onTap: () => widget.onTestAccount?.call(),
             ),
           ],
           const SizedBox(height: 24),
@@ -1336,6 +1407,9 @@ class _RegisterScreenState extends State<_RegisterScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
 
+  // 0 = personal info (names), 1 = account (username, phone/email,
+  // password). Splitting the form keeps each step short on a phone.
+  int _step = 0;
   bool _useOfficialName = true;
   bool _obscure = true;
   bool _obscureConfirm = true;
@@ -1358,6 +1432,16 @@ class _RegisterScreenState extends State<_RegisterScreen> {
     _password.dispose();
     _confirm.dispose();
     super.dispose();
+  }
+
+  void _next() {
+    setState(() {
+      _firstErr =
+          _firstName.text.trim().isEmpty ? widget.l.requiredFirst : null;
+      _surnameErr =
+          _surname.text.trim().isEmpty ? widget.l.requiredSurname : null;
+      if (_firstErr == null && _surnameErr == null) _step = 1;
+    });
   }
 
   Future<void> _submit() async {
@@ -1394,7 +1478,9 @@ class _RegisterScreenState extends State<_RegisterScreen> {
       _passwordErr,
       _confirmErr,
     ].any((err) => err != null)) {
-      setState(() {});
+      setState(() {
+        if (_firstErr != null || _surnameErr != null) _step = 0;
+      });
       return;
     }
 
@@ -1425,7 +1511,12 @@ class _RegisterScreenState extends State<_RegisterScreen> {
         children: [
           Row(
             children: [
-              _BackButton(isDark: widget.isDark, onTap: widget.onBack),
+              _BackButton(
+                isDark: widget.isDark,
+                onTap: _step == 1
+                    ? () => setState(() => _step = 0)
+                    : widget.onBack,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: _AppLogo(
@@ -1437,109 +1528,122 @@ class _RegisterScreenState extends State<_RegisterScreen> {
             ],
           ),
           const SizedBox(height: 24),
+          _StepLabel(
+            isDark: widget.isDark,
+            text:
+                '${widget.l.stepOf(_step + 1, 2)} · ${_step == 0 ? widget.l.stepPersonal : widget.l.stepAccount}',
+            step: _step,
+          ),
+          const SizedBox(height: 14),
           _Heading(
             isDark: widget.isDark,
-            title: widget.l.registerTitle,
-            subtitle: widget.l.registerSubtitle,
+            title: _step == 0 ? widget.l.registerTitle : widget.l.stepAccount,
+            subtitle: _step == 0
+                ? widget.l.personalSubtitle
+                : widget.l.accountSubtitle,
           ),
           const SizedBox(height: 24),
           if (_globalErr != null) _ErrorBanner(message: _globalErr!),
-          // Full-width fields in official-name order (first, middle,
-          // surname): side by side, the labels and long Tanzanian surnames
-          // were cut off on phone widths.
-          _AppTextField(
-            controller: _firstName,
-            isDark: widget.isDark,
-            label: widget.l.firstName,
-            icon: Icons.badge_outlined,
-            textCapitalization: TextCapitalization.words,
-            error: _firstErr,
-          ),
-          const SizedBox(height: 14),
-          _AppTextField(
-            controller: _middleName,
-            isDark: widget.isDark,
-            label: widget.l.middleName,
-            icon: Icons.badge_outlined,
-            textCapitalization: TextCapitalization.words,
-          ),
-          const SizedBox(height: 14),
-          _AppTextField(
-            controller: _surname,
-            isDark: widget.isDark,
-            label: widget.l.surname,
-            icon: Icons.badge_outlined,
-            textCapitalization: TextCapitalization.words,
-            error: _surnameErr,
-          ),
-          const SizedBox(height: 14),
-          _AppTextField(
-            controller: _username,
-            isDark: widget.isDark,
-            label: widget.l.preferredUsername,
-            icon: Icons.alternate_email_rounded,
-            error: _usernameErr,
-          ),
-          const SizedBox(height: 14),
-          _AppTextField(
-            controller: _identifier,
-            isDark: widget.isDark,
-            label: widget.l.identifierHint,
-            icon: Icons.phone_android_rounded,
-            keyboardType: TextInputType.emailAddress,
-            error: _identifierErr,
-          ),
-          const SizedBox(height: 14),
-          _AppTextField(
-            controller: _password,
-            isDark: widget.isDark,
-            label: widget.l.password,
-            icon: Icons.lock_outline_rounded,
-            obscure: _obscure,
-            error: _passwordErr,
-            suffix: IconButton(
-              onPressed: () => setState(() => _obscure = !_obscure),
-              icon: Icon(
-                _obscure
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                size: 20,
+          if (_step == 0) ...[
+            // Full-width fields in official-name order (first, middle,
+            // surname): side by side, the labels and long Tanzanian
+            // surnames were cut off on phone widths.
+            _AppTextField(
+              controller: _firstName,
+              isDark: widget.isDark,
+              label: widget.l.firstName,
+              icon: Icons.badge_outlined,
+              textCapitalization: TextCapitalization.words,
+              error: _firstErr,
+            ),
+            const SizedBox(height: 14),
+            _AppTextField(
+              controller: _middleName,
+              isDark: widget.isDark,
+              label: widget.l.middleName,
+              icon: Icons.badge_outlined,
+              textCapitalization: TextCapitalization.words,
+            ),
+            const SizedBox(height: 14),
+            _AppTextField(
+              controller: _surname,
+              isDark: widget.isDark,
+              label: widget.l.surname,
+              icon: Icons.badge_outlined,
+              textCapitalization: TextCapitalization.words,
+              error: _surnameErr,
+            ),
+            const SizedBox(height: 16),
+            _DisplayNameChoice(
+              isDark: widget.isDark,
+              value: _useOfficialName,
+              title: widget.l.displayOfficial,
+              subtitle: widget.l.displayHelp,
+              onChanged: (value) => setState(() => _useOfficialName = value),
+            ),
+            const SizedBox(height: 22),
+            _PrimaryButton(label: widget.l.next, loading: false, onTap: _next),
+          ] else ...[
+            _AppTextField(
+              controller: _username,
+              isDark: widget.isDark,
+              label: widget.l.preferredUsername,
+              icon: Icons.alternate_email_rounded,
+              error: _usernameErr,
+            ),
+            const SizedBox(height: 14),
+            _AppTextField(
+              controller: _identifier,
+              isDark: widget.isDark,
+              label: widget.l.identifierHint,
+              icon: Icons.phone_android_rounded,
+              keyboardType: TextInputType.emailAddress,
+              error: _identifierErr,
+            ),
+            const SizedBox(height: 14),
+            _AppTextField(
+              controller: _password,
+              isDark: widget.isDark,
+              label: widget.l.password,
+              icon: Icons.lock_outline_rounded,
+              obscure: _obscure,
+              error: _passwordErr,
+              suffix: IconButton(
+                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          _AppTextField(
-            controller: _confirm,
-            isDark: widget.isDark,
-            label: widget.l.confirmPassword,
-            icon: Icons.lock_outline_rounded,
-            obscure: _obscureConfirm,
-            error: _confirmErr,
-            suffix: IconButton(
-              onPressed: () =>
-                  setState(() => _obscureConfirm = !_obscureConfirm),
-              icon: Icon(
-                _obscureConfirm
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                size: 20,
+            const SizedBox(height: 14),
+            _AppTextField(
+              controller: _confirm,
+              isDark: widget.isDark,
+              label: widget.l.confirmPassword,
+              icon: Icons.lock_outline_rounded,
+              obscure: _obscureConfirm,
+              error: _confirmErr,
+              suffix: IconButton(
+                onPressed: () =>
+                    setState(() => _obscureConfirm = !_obscureConfirm),
+                icon: Icon(
+                  _obscureConfirm
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          _DisplayNameChoice(
-            isDark: widget.isDark,
-            value: _useOfficialName,
-            title: widget.l.displayOfficial,
-            subtitle: widget.l.displayHelp,
-            onChanged: (value) => setState(() => _useOfficialName = value),
-          ),
-          const SizedBox(height: 22),
-          _PrimaryButton(
-            label: widget.l.sendCode,
-            loading: _loading,
-            onTap: _submit,
-          ),
+            const SizedBox(height: 22),
+            _PrimaryButton(
+              label: widget.l.sendCode,
+              loading: _loading,
+              onTap: _submit,
+            ),
+          ],
           const SizedBox(height: 20),
           _LinkRow(
             isDark: widget.isDark,
@@ -2250,123 +2354,124 @@ class _PrimaryButton extends StatelessWidget {
   }
 }
 
-class _GoogleButton extends StatelessWidget {
-  const _GoogleButton({
-    required this.label,
+/// "Step 1 of 2 · Personal info" with a two-segment progress bar.
+class _StepLabel extends StatelessWidget {
+  const _StepLabel({
     required this.isDark,
-    required this.loading,
-    required this.onTap,
-    this.logo,
-    this.logoLoading = false,
+    required this.text,
+    required this.step,
   });
 
-  final String label;
   final bool isDark;
-  final bool loading;
-  final VoidCallback onTap;
-  final ImageProvider? logo;
-  final bool logoLoading;
+  final String text;
+  final int step;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      child: OutlinedButton(
-        onPressed: loading ? null : onTap,
-        style: OutlinedButton.styleFrom(
-          backgroundColor: isDark ? _darkSurface : Colors.white,
-          side: BorderSide(color: isDark ? _darkBorder : _border),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+    Widget bar(bool on) => Expanded(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            height: 4,
+            decoration: BoxDecoration(
+              color: on ? _primaryLight : (isDark ? _darkBorder : _border),
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [bar(true), const SizedBox(width: 6), bar(step >= 1)]),
+        const SizedBox(height: 8),
+        Text(
+          text,
+          style: TextStyle(
+            color: isDark ? Colors.white70 : _muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        child: loading
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.4),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: logoLoading
-                        ? const CircularProgressIndicator(strokeWidth: 2)
-                        : logo != null
-                            ? Image(image: logo!, width: 22, height: 22)
-                            : const Icon(Icons.g_mobiledata_rounded, size: 28),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : _text,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-      ),
+      ],
     );
   }
 }
 
-/// Follows Apple's button guidelines: solid black on light backgrounds and
-/// solid white on dark ones, Apple logo before the label.
-class _AppleButton extends StatelessWidget {
-  const _AppleButton({
-    required this.label,
-    required this.isDark,
-    required this.loading,
-    required this.onTap,
-  });
+/// "── or continue with ──"
+class _OrDivider extends StatelessWidget {
+  const _OrDivider({required this.isDark, required this.text});
 
-  final String label;
   final bool isDark;
-  final bool loading;
-  final VoidCallback onTap;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final background = isDark ? Colors.white : Colors.black;
-    final foreground = isDark ? Colors.black : Colors.white;
-    return SizedBox(
-      height: 52,
-      child: FilledButton(
-        onPressed: loading ? null : onTap,
-        style: FilledButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          disabledBackgroundColor: background.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+    final line = Expanded(
+      child: Divider(color: isDark ? _darkBorder : _border, thickness: 1),
+    );
+    return Row(
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: isDark ? Colors.white60 : _muted,
+              fontSize: 13,
+            ),
           ),
         ),
-        child: loading
-            ? SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: foreground,
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.apple, size: 24, color: foreground),
-                  const SizedBox(width: 10),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: foreground,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+        line,
+      ],
+    );
+  }
+}
+
+/// A square-cornered button showing only a provider's logo (Google, Apple).
+/// The full "Continue with ..." label is kept for screen readers.
+class _SocialLogoButton extends StatelessWidget {
+  const _SocialLogoButton({
+    required this.semanticLabel,
+    required this.isDark,
+    required this.loading,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String semanticLabel;
+  final bool isDark;
+  final bool loading;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: semanticLabel,
+        child: SizedBox(
+          height: 54,
+          child: OutlinedButton(
+            onPressed: loading ? null : onTap,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: isDark ? _darkSurface : Colors.white,
+              side: BorderSide(color: isDark ? _darkBorder : _border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
               ),
+            ),
+            child: loading
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.4),
+                  )
+                : child,
+          ),
+        ),
       ),
     );
   }
@@ -2378,8 +2483,10 @@ class _GuestButton extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.icon = Icons.explore_outlined,
   });
 
+  final IconData icon;
   final bool isDark;
   final String title;
   final String subtitle;
@@ -2399,8 +2506,7 @@ class _GuestButton extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.explore_outlined,
-                color: isDark ? Colors.white70 : _muted),
+            Icon(icon, color: isDark ? Colors.white70 : _muted),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

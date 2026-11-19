@@ -32,6 +32,10 @@ dependencies:
   supabase_flutter: ^2.9.0
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
+  geolocator: ^14.0.2
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

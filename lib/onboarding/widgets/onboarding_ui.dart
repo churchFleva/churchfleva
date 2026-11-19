@@ -877,11 +877,15 @@ class ChurchCard extends StatelessWidget {
     required this.church,
     required this.onTap,
     this.distanceKm,
+    this.denomination,
   });
 
   final Church church;
   final VoidCallback onTap;
   final double? distanceKm;
+
+  /// Shown in the shared app, where churches of many denominations mix.
+  final String? denomination;
 
   @override
   Widget build(BuildContext context) {
@@ -948,7 +952,32 @@ class ChurchCard extends StatelessWidget {
                         style: TextStyle(color: c.muted, fontSize: 13),
                       ),
                       const SizedBox(height: 6),
-                      VerifiedBadge(verified: church.isVerified),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (denomination != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                denomination!,
+                                style: TextStyle(
+                                  color: c.primary,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          VerifiedBadge(verified: church.isVerified),
+                        ],
+                      ),
                     ],
                   ),
                 ),

@@ -17,15 +17,16 @@ abstract class OnboardingRepository {
   /// The units at the domain's filter level, e.g. KLPT provinces.
   Future<List<OrgUnit>> filterUnits(String domainId);
 
-  /// Churches matching [query] in [domainId] (all domains when null), in
-  /// [unitId] when given. Sorted by distance when [nearLatitude] and
-  /// [nearLongitude] are given, otherwise by name.
+  /// Churches matching [query] in [domainId] (all domains when null).
+  /// With [nearLatitude] and [nearLongitude] they are sorted by distance,
+  /// and limited to [radiusKm] when given; otherwise sorted by name.
   Future<List<Church>> searchChurches({
     String? domainId,
     String query = '',
     String? unitId,
     double? nearLatitude,
     double? nearLongitude,
+    double? radiusKm,
     bool guestOnly = false,
   });
 

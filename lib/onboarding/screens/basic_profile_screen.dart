@@ -48,6 +48,10 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
       _ageGroup = p.ageGroup;
       _skipDob = p.dateOfBirth == null && p.ageGroup != null;
       _photo = p.photoBytes;
+    } else if (_session.signupNames case final names?) {
+      _first.text = names.$1;
+      _middle.text = names.$2;
+      _surname.text = names.$3;
     }
   }
 
