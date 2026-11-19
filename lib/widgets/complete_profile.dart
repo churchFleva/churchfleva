@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:async';
 
@@ -209,23 +208,6 @@ const _warningSoft = _amberBg;
 const _danger = _red;
 const _dangerSoft = _redBg;
 
-// Per-step accent hues — give each step its own identity in the header glow.
-const _kStepAccents = [
-  Color(0xFF0E7C97), // Personal — teal
-  Color(0xFF7C3AED), // Church — violet
-  Color(0xFFEA580C), // Family — orange
-  Color(0xFF12A150), // Gifts — emerald
-  Color(0xFF2563EB), // Work — blue
-];
-
-// Social media brand colors (match real-world brand palettes).
-const _brandWhatsapp = Color(0xFF25D366);
-const _brandFacebook = Color(0xFF1877F2);
-const _brandInstagram = Color(0xFFE4405F);
-const _brandX = Color(0xFF0F1419);
-const _brandYoutube = Color(0xFFFF0000);
-const _brandTiktok = Color(0xFF010101);
-
 // ─── Privacy levels (single source of truth) ─────────────────────────────────
 const _kPrivacyLevels = [
   _PrivacyLevel(
@@ -264,16 +246,6 @@ _PrivacyLevel _levelFor(String id) => _kPrivacyLevels.firstWhere(
       (l) => l.id == id,
       orElse: () => _kPrivacyLevels[1],
     );
-
-// ─── Step definitions ─────────────────────────────────────────────────────────
-const _kStepLabels = ['Personal', 'Church', 'Family', 'Gifts', 'Work'];
-const _kStepIcons = [
-  Icons.person_rounded,
-  Icons.account_balance_rounded,
-  Icons.family_restroom_rounded,
-  Icons.auto_awesome_rounded,
-  Icons.work_rounded,
-];
 
 // ─── Localization (English + Swahili) ─────────────────────────────────────────
 // Lightweight, dependency-free i18n. Detects the active locale from the widget
@@ -492,6 +464,11 @@ class CompleteProfile extends StatefulWidget {
     this.initialMiddleName,
     this.initialLastName,
     this.initialPreferredUsername,
+    this.initialGenderId,
+    this.initialAgeGroupId,
+    this.initialDateOfBirth,
+    this.initialDobPrivacy,
+    this.initialPhotoBytes,
     this.authEmail,
     this.authPhoneNumber,
     this.lockAuthEmail = true,
@@ -530,6 +507,14 @@ class CompleteProfile extends StatefulWidget {
   final String? initialMiddleName;
   final String? initialLastName;
   final String? initialPreferredUsername;
+
+  /// From Tell us about you; when gender and a birthday or age group are
+  /// known, Complete profile doesn't ask for them again.
+  final String? initialGenderId;
+  final String? initialAgeGroupId;
+  final DateTime? initialDateOfBirth;
+  final String? initialDobPrivacy;
+  final Uint8List? initialPhotoBytes;
   final String? authEmail;
   final String? authPhoneNumber;
   final bool lockAuthEmail;
@@ -595,9 +580,14 @@ class _CompleteProfileState extends State<CompleteProfile>
   late final AnimationController _progressCtrl;
   late final AnimationController _pulseCtrl;
 
-  // Step state
-  int _step = 0;
+  // Each screen shows one subsection; sections (Personal, Church, Family,
+  // Gifts, Work, then Review) group them in the progress bar.
+  int _page = 0;
   bool _forward = true;
+
+  /// Collected on Tell us about you, so not asked again here.
+  bool _basicsKnown = false;
+  bool _namesKnown = false;
 
   // Personal
   DateTime? _dob;
@@ -692,27 +682,197 @@ class _CompleteProfileState extends State<CompleteProfile>
   late final List<_Option> _hobbyOptions;
 
   // ── Validation helpers ──────────────────────────────────────────────────────
-  bool get _canContinue {
-    switch (_step) {
-      case 0:
-        return _firstNameCtrl.text.trim().isNotEmpty &&
-            _lastNameCtrl.text.trim().isNotEmpty &&
-            _preferredUsernameCtrl.text.trim().isNotEmpty &&
-            _ageGroupId != null &&
-            _genderId != null;
-      case 1:
-        return _cellId != null;
-      case 2:
-        // Family is optional. If a family is added, it should have a
-        // relationship set; otherwise the user may continue freely.
-        if (_linkedFamilies.isEmpty) return true;
-        return _linkedFamilies.every(
-          (f) => (f['relationship']?.toString().trim().isNotEmpty ?? false),
-        );
-      default:
-        return true;
-    }
-  }
+  bool get _canContinue =>
+      _pages[_page.clamp(0, _pages.length - 1)].canNext?.call() ?? true;
+
+  bool get _identityValid =>
+      _firstNameCtrl.text.trim().isNotEmpty &&
+      _lastNameCtrl.text.trim().isNotEmpty &&
+      _preferredUsernameCtrl.text.trim().isNotEmpty;
+
+  // Family is optional; an added family needs your role in it.
+  bool get _familiesValid => _linkedFamilies.every(
+        (f) => (f['relationship']?.toString().trim().isNotEmpty ?? false),
+      );
+
+  bool get _requiredComplete =>
+      _identityValid &&
+      _genderId != null &&
+      _ageGroupId != null &&
+      _cellId != null &&
+      _familiesValid;
+
+  String _s(String en, String sw) => _l.isSwahili ? sw : en;
+
+  static const _sectionNames = [
+    ('Personal', 'Binafsi'),
+    ('Church', 'Kanisa'),
+    ('Family', 'Familia'),
+    ('Gifts', 'Karama'),
+    ('Work', 'Kazi'),
+  ];
+
+  List<_Page> get _pages => [
+        _Page(
+          0,
+          _s('How you appear', 'Jinsi utakavyoonekana'),
+          _s(
+            'Your username is shown in chats, groups and member lists.',
+            'Jina lako la mtumiaji huonekana kwenye mazungumzo, vikundi na '
+                'orodha za washirika.',
+          ),
+          _profilePage,
+          canNext: () => _identityValid,
+        ),
+        if (!_basicsKnown)
+          _Page(
+            0,
+            _s('Birthday and gender', 'Kuzaliwa na jinsia'),
+            _s(
+              'Your date of birth is optional, and you choose who sees it.',
+              'Tarehe ya kuzaliwa si lazima, na unachagua nani anaiona.',
+            ),
+            _basicsPage,
+            canNext: () => _genderId != null && _ageGroupId != null,
+          ),
+        _Page(
+          0,
+          _s('Marital status', 'Hali ya ndoa'),
+          _s(
+            'Helps your church celebrate and care for your family.',
+            'Husaidia kanisa kusherehekea na kuhudumia familia yako.',
+          ),
+          _maritalPage,
+          optional: true,
+        ),
+        _Page(
+          0,
+          _s('Contact', 'Mawasiliano'),
+          _s('How your church can reach you.',
+              'Jinsi kanisa lako linavyoweza kukufikia.'),
+          _contactPage,
+          optional: true,
+        ),
+        _Page(
+          0,
+          _s('Social accounts', 'Mitandao ya kijamii'),
+          _s('Help others connect with you.',
+              'Wasaidie wengine kuungana nawe.'),
+          _socialPage,
+          optional: true,
+        ),
+        _Page(
+          1,
+          _s('Your cell', 'Seli yako'),
+          _s(
+            'Fellowship, attendance and care happen through your cell.',
+            'Ushirika, mahudhurio na huduma hupitia seli yako.',
+          ),
+          _cellPage,
+          canNext: () => _cellId != null,
+        ),
+        _Page(
+          1,
+          _s('Fellowship groups', 'Vikundi vya ushirika'),
+          _s('Choose the groups you belong to.',
+              'Chagua vikundi unavyoshiriki.'),
+          _groupsPage,
+          optional: true,
+        ),
+        _Page(
+          1,
+          _s('Departments', 'Idara'),
+          _s('Where you serve in the church.', 'Mahali unapohudumu kanisani.'),
+          _departmentsPage,
+          optional: true,
+        ),
+        _Page(
+          2,
+          _s('Your family', 'Familia yako'),
+          _s(
+            'Link the families you belong to and your role in each.',
+            'Unganisha familia unazohusika nazo na nafasi yako katika kila '
+                'moja.',
+          ),
+          _familyPage,
+          optional: true,
+          canNext: () => _familiesValid,
+        ),
+        if (_linkedFamilies.isNotEmpty)
+          _Page(
+            2,
+            _s('Household members', 'Wanakaya'),
+            _s(
+              'Add children and anyone without a smartphone.',
+              'Ongeza watoto na yeyote asiye na simu janja.',
+            ),
+            _membersPage,
+            optional: true,
+          ),
+        _Page(
+          3,
+          _s('Skills', 'Ujuzi'),
+          _s("What you're good at.", 'Unachokiweza vizuri.'),
+          () => _chipsPage(_skillOptions, _skillIds, _customSkillCtrl,
+              _s('Add a skill', 'Ongeza ujuzi'), _customSkills),
+          optional: true,
+        ),
+        _Page(
+          3,
+          _s('Spiritual gifts', 'Karama za kiroho'),
+          _s('Your gifts for ministry.', 'Karama zako kwa huduma.'),
+          () => _chipsPage(_giftOptions, _giftIds, _customGiftCtrl,
+              _s('Add a gift', 'Ongeza karama'), _customGifts),
+          optional: true,
+        ),
+        _Page(
+          3,
+          _s('Talents', 'Talanta'),
+          _s('Natural abilities you bring.', 'Vipaji vya asili unavyoleta.'),
+          () => _chipsPage(_talentOptions, _talentIds, _customTalentCtrl,
+              _s('Add a talent', 'Ongeza talanta'), _customTalents),
+          optional: true,
+        ),
+        _Page(
+          3,
+          _s('Hobbies and interests', 'Mapendeleo'),
+          _s('What you enjoy outside church.',
+              'Unachokipenda nje ya kanisa.'),
+          () => _chipsPage(_hobbyOptions, _hobbyIds, _customHobbyCtrl,
+              _s('Add a hobby', 'Ongeza pendeleo'), _customHobbies),
+          optional: true,
+        ),
+        _Page(
+          4,
+          _s('Education', 'Elimu'),
+          _s(
+            'Add each qualification. We mark your highest.',
+            'Ongeza kila sifa ya elimu. Tunaweka alama kwenye ya juu zaidi.',
+          ),
+          _educationPage,
+          optional: true,
+        ),
+        _Page(
+          4,
+          _s('Work', 'Kazi'),
+          _s(
+            'Helps your church connect with you and care for you.',
+            'Husaidia kanisa kukuunganisha na kukuhudumia.',
+          ),
+          _workPage,
+          optional: true,
+        ),
+        _Page(
+          _sectionNames.length,
+          _s('Review', 'Kagua'),
+          _s(
+            'Check your details, then complete your profile.',
+            'Hakiki taarifa zako, kisha kamilisha wasifu wako.',
+          ),
+          _reviewPage,
+          canNext: () => _requiredComplete,
+        ),
+      ];
 
   // Completion score (0..1) — drives the ring in the header
   double get _completionScore {
@@ -756,6 +916,7 @@ class _CompleteProfileState extends State<CompleteProfile>
 
     _hydrateInitialIdentity();
     _initOptions();
+    _hydrateBasics();
 
     // Auto-save every 25s when there are unsaved changes.
     _autoSaveTimer = Timer.periodic(const Duration(seconds: 25), (_) {
@@ -903,7 +1064,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     if (_hasUnsavedChanges) {
       final uid = widget.userId;
       if (uid != null && uid.isNotEmpty) {
-        _ProfileSession.save(userId: uid, step: _step, data: _collectDraft());
+        _ProfileSession.save(userId: uid, step: _page, data: _collectDraft());
       }
     }
     _slideCtrl.dispose();
@@ -956,17 +1117,32 @@ class _CompleteProfileState extends State<CompleteProfile>
   }
 
   // ── Navigation ──────────────────────────────────────────────────────────────
-  void _goToStep(int value, {bool forward = true}) {
+  void _goToPage(int value, {bool forward = true}) {
     FocusScope.of(context).unfocus();
     setState(() {
       _forward = forward;
-      _step = value.clamp(0, _kStepLabels.length - 1);
+      _page = value.clamp(0, _pages.length - 1);
     });
     _slideCtrl.forward(from: 0);
     _progressCtrl.animateTo(_completionScore);
-    // Persist a snapshot whenever the user advances between steps.
+    // Persist a snapshot whenever the user moves between screens.
     _markDirty();
     _autoSave();
+  }
+
+  /// First screen of a section, e.g. from the progress bar or Review.
+  void _goToSection(int section) {
+    final i = _pages.indexWhere((p) => p.section == section);
+    if (i != -1) _goToPage(i, forward: false);
+  }
+
+  void _back() {
+    if (_saving) return;
+    if (_page > 0) {
+      _goToPage(_page - 1, forward: false);
+    } else {
+      _exitFlow();
+    }
   }
 
   // ── Identity hydration ──────────────────────────────────────────────────────
@@ -986,6 +1162,40 @@ class _CompleteProfileState extends State<CompleteProfile>
     );
     _setIfEmpty(_emailCtrl, widget.authEmail);
     _setIfEmpty(_phoneCtrl, widget.authPhoneNumber);
+  }
+
+  void _hydrateBasics() {
+    _genderId ??= widget.initialGenderId;
+    _dob ??= widget.initialDateOfBirth;
+    _ageGroupId ??= widget.initialAgeGroupId ??
+        (_dob == null ? null : _ageGroupFor(_dob!));
+    if (widget.initialDobPrivacy != null) {
+      _privacyByField['date_of_birth'] = widget.initialDobPrivacy!;
+    }
+    _avatarBytes ??= widget.initialPhotoBytes;
+    _basicsKnown = _genderId != null && _ageGroupId != null;
+    _namesKnown = _firstNameCtrl.text.trim().isNotEmpty &&
+        _lastNameCtrl.text.trim().isNotEmpty;
+  }
+
+  /// The church's age group for a birthday, when it uses the standard ones.
+  String? _ageGroupFor(DateTime dob) {
+    final now = DateTime.now();
+    var age = now.year - dob.year;
+    if (now.month < dob.month ||
+        (now.month == dob.month && now.day < dob.day)) {
+      age--;
+    }
+    final id = age <= 12
+        ? 'child'
+        : age <= 17
+            ? 'teen'
+            : age <= 35
+                ? 'young-adult'
+                : age <= 59
+                    ? 'adult'
+                    : 'senior';
+    return _ageGroupOptions.any((o) => o.id == id) ? id : null;
   }
 
   void _setIfEmpty(TextEditingController c, String? value) {
@@ -1063,7 +1273,7 @@ class _CompleteProfileState extends State<CompleteProfile>
     try {
       await _ProfileSession.save(
         userId: uid,
-        step: _step,
+        step: _page,
         data: _collectDraft(),
       );
       _hasUnsavedChanges = false;
@@ -1240,7 +1450,7 @@ class _CompleteProfileState extends State<CompleteProfile>
         ..clear()
         ..addAll(lm(d['jobs']));
       _avatarUrl = d['avatarUrl'] as String?;
-      _step = savedStep.clamp(0, _kStepLabels.length - 1);
+      _page = savedStep.clamp(0, _pages.length - 1);
       _restoring = false;
       _hasUnsavedChanges = false;
     });
@@ -1250,9 +1460,7 @@ class _CompleteProfileState extends State<CompleteProfile>
 
   // ── Save ────────────────────────────────────────────────────────────────────
   Future<void> _finish() async {
-    if (!_canContinue || _saving) return;
-    final confirmed = await _showConfirmationSheet();
-    if (confirmed != true) return;
+    if (!_requiredComplete || _saving) return;
 
     setState(() => _saving = true);
     try {
@@ -1357,14 +1565,14 @@ class _CompleteProfileState extends State<CompleteProfile>
                   height: 88,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [_cfSecondary(context), _accentBright],
+                      colors: [_cfPrimary(context), _accentBright],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: _cfSecondary(context).withOpacity(0.4),
+                        color: _cfPrimary(context).withOpacity(0.4),
                         blurRadius: 24,
                         offset: const Offset(0, 8),
                       ),
@@ -1404,7 +1612,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                   onPressed: () => Navigator.of(ctx).pop(),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
-                    backgroundColor: _cfSecondary(context),
+                    backgroundColor: _cfPrimary(context),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -1552,12 +1760,13 @@ class _CompleteProfileState extends State<CompleteProfile>
     );
   }
 
-  // ── Confirmation summary sheet ──────────────────────────────────────────────
-  Future<bool?> _showConfirmationSheet() {
-    final fullName =
-        '${_firstNameCtrl.text.trim()} ${_lastNameCtrl.text.trim()}'.trim();
-
-    // Gather details.
+  // ── Review ──────────────────────────────────────────────────────────────────
+  Widget _reviewPage() {
+    final fullName = [
+      _firstNameCtrl.text.trim(),
+      _middleNameCtrl.text.trim(),
+      _lastNameCtrl.text.trim(),
+    ].where((p) => p.isNotEmpty).join(' ');
     final socials = <String>[
       if (_whatsappCtrl.text.trim().isNotEmpty) 'WhatsApp',
       if (_facebookCtrl.text.trim().isNotEmpty) 'Facebook',
@@ -1566,349 +1775,210 @@ class _CompleteProfileState extends State<CompleteProfile>
       if (_youtubeCtrl.text.trim().isNotEmpty) 'YouTube',
       if (_tiktokCtrl.text.trim().isNotEmpty) 'TikTok',
     ];
-    final skills = [
-      ..._skillIds.map((id) => _labelFor(_skillOptions, id) ?? id),
-      ..._customSkills,
-    ];
-    final gifts = [
-      ..._giftIds.map((id) => _labelFor(_giftOptions, id) ?? id),
-      ..._customGifts,
-    ];
-    final talents = [
-      ..._talentIds.map((id) => _labelFor(_talentOptions, id) ?? id),
-      ..._customTalents,
-    ];
-    final hobbies = [
-      ..._hobbyIds.map((id) => _labelFor(_hobbyOptions, id) ?? id),
-      ..._customHobbies,
-    ];
-    final groups =
-        _groupIds.map((id) => _labelFor(_groupOptions, id) ?? id).toList();
-    final depts = _departmentIds
-        .map((id) => _labelFor(_departmentOptions, id) ?? id)
-        .toList();
-    final totalMembers = _linkedFamilies.fold<int>(
-      0,
-      (s, f) => s + ((f['members'] as List?)?.length ?? 0),
-    );
+    List<String> picked(List<_Option> options, Set<String> ids,
+            [Set<String> custom = const {}]) =>
+        [...ids.map((id) => _l.tr(_labelFor(options, id) ?? id)), ...custom];
+    String label(List<_Option> options, String? id) =>
+        id == null ? '' : _l.tr(_labelFor(options, id) ?? id);
 
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _cfSurface(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
+    final missing = <String>[
+      if (!_identityValid) _s('name and username', 'jina na jina la mtumiaji'),
+      if (_genderId == null || _ageGroupId == null)
+        _s('gender and age group', 'jinsia na kundi la umri'),
+      if (_cellId == null) _s('your cell', 'seli yako'),
+      if (!_familiesValid)
+        _s('your role in each family', 'nafasi yako katika kila familia'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (missing.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Text(
+              '${_s('Still needed', 'Bado inahitajika')}: '
+              '${missing.join(', ')}',
+              style: const TextStyle(
+                color: _red,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                height: 1.4,
+              ),
+            ),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _cfLine(context),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: _softSecondary(context),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        Icons.task_alt_rounded,
-                        color: _cfSecondary(context),
-                        size: 26,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _l.t('ready_complete'),
-                            style: TextStyle(
-                              color: _cfText(context),
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          Text(
-                            _l.t('review_summary'),
-                            style: TextStyle(
-                                color: _cfMuted(context), fontSize: 13),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Scrollable detail list
-              Flexible(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                  children: [
-                    _reviewSection('Personal', Icons.person_rounded, [
-                      _reviewKV('Name', fullName),
-                      _reviewKV(
-                        'Username',
-                        '@${_preferredUsernameCtrl.text.trim()}',
-                      ),
-                      if (_genderId != null)
-                        _reviewKV(
-                          'Gender',
-                          _labelFor(_genderOptions, _genderId) ?? _genderId!,
-                        ),
-                      if (_dob != null)
-                        _reviewKV('Date of birth', _formatDate(_dob!)),
-                      if (_maritalStatusId != null)
-                        _reviewKV(
-                          'Marital status',
-                          _labelFor(_maritalStatusOptions, _maritalStatusId) ??
-                              _maritalStatusId!,
-                        ),
-                      if (_emailCtrl.text.trim().isNotEmpty)
-                        _reviewKV('Email', _emailCtrl.text.trim()),
-                      if (_phoneCtrl.text.trim().isNotEmpty)
-                        _reviewKV('Phone', _phoneCtrl.text.trim()),
-                      if (_addressCtrl.text.trim().isNotEmpty)
-                        _reviewKV('Address', _addressCtrl.text.trim()),
-                      if (socials.isNotEmpty)
-                        _reviewKV('Social', socials.join(', ')),
-                    ]),
-                    _reviewSection('Church', Icons.account_balance_rounded, [
-                      if (_cellId != null)
-                        _reviewKV(
-                          'Cell group',
-                          _labelFor(_cellOptions, _cellId) ?? _cellId!,
-                        ),
-                      if (groups.isNotEmpty)
-                        _reviewKV('Groups', groups.join(', ')),
-                      if (depts.isNotEmpty)
-                        _reviewKV('Departments', depts.join(', ')),
-                    ]),
-                    _reviewSection('Family', Icons.family_restroom_rounded, [
-                      _reviewKV('Families linked', '${_linkedFamilies.length}'),
-                      ..._linkedFamilies.map((f) {
-                        final rel = _labelFor(
-                              _relationshipOptions,
-                              f['relationship']?.toString(),
-                            ) ??
-                            (f['relationship']?.toString() ?? '');
-                        final mc = (f['members'] as List?)?.length ?? 0;
-                        return _reviewKV(
-                          (f['family_name'] ?? 'Family').toString(),
-                          [
-                            if (rel.isNotEmpty) rel,
-                            if (f['is_head'] == true) 'Head',
-                            if (mc > 0) '$mc member${mc == 1 ? '' : 's'}',
-                          ].join(' · '),
-                        );
-                      }),
-                      if (totalMembers > 0)
-                        _reviewKV('Total members', '$totalMembers'),
-                    ]),
-                    _reviewSection(
-                      'Gifts & service',
-                      Icons.auto_awesome_rounded,
-                      [
-                        if (skills.isNotEmpty)
-                          _reviewKV('Skills', skills.join(', ')),
-                        if (gifts.isNotEmpty)
-                          _reviewKV('Spiritual gifts', gifts.join(', ')),
-                        if (talents.isNotEmpty)
-                          _reviewKV('Talents', talents.join(', ')),
-                        if (hobbies.isNotEmpty)
-                          _reviewKV('Hobbies', hobbies.join(', ')),
-                      ],
-                    ),
-                    _reviewSection('Work & education', Icons.work_rounded, [
-                      if (_employmentStatusId != null)
-                        _reviewKV(
-                          'Employment',
-                          _labelFor(_employmentOptions, _employmentStatusId) ??
-                              _employmentStatusId!,
-                        ),
-                      ..._jobs.map(
-                        (j) => _reviewKV(
-                          (j['is_primary'] == true) ? 'Primary job' : 'Job',
-                          [
-                            (j['title'] ?? '').toString(),
-                            if ((j['employer'] ?? '').toString().isNotEmpty)
-                              (j['employer']).toString(),
-                          ].where((s) => s.isNotEmpty).join(' — '),
-                        ),
-                      ),
-                      ..._educationRecords.asMap().entries.map((e) {
-                        final r = e.value;
-                        final highest = e.key == _highestEducationIndex;
-                        return _reviewKV(
-                          highest ? 'Education (highest)' : 'Education',
-                          [
-                            (r['level_label'] ?? '').toString(),
-                            if ((r['field_of_study'] ?? '')
-                                .toString()
-                                .isNotEmpty)
-                              (r['field_of_study']).toString(),
-                            if ((r['institution'] ?? '').toString().isNotEmpty)
-                              (r['institution']).toString(),
-                          ].where((s) => s.isNotEmpty).join(' · '),
-                        );
-                      }),
-                    ]),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: _softPrimary(context),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.pie_chart_rounded,
-                            color: _cfPrimary(context),
-                            size: 18,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${(_completionScore * 100).round()}% complete',
-                            style: TextStyle(
-                              color: _cfPrimary(context),
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Action buttons
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 50),
-                          foregroundColor: _cfMuted(context),
-                          side: BorderSide(color: _cfLine(context)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: Text(_l.t('review')),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton.icon(
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        icon: const Icon(Icons.check_rounded),
-                        label: Text(_l.t('complete_profile_btn')),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 50),
-                          backgroundColor: _cfSecondary(context),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        _reviewSection(_s('Personal', 'Binafsi'), 0, [
+          _reviewKV(_s('Name', 'Jina'), fullName),
+          _reviewKV(
+            _s('Username', 'Jina la mtumiaji'),
+            _preferredUsernameCtrl.text.trim().isEmpty
+                ? ''
+                : '@${_preferredUsernameCtrl.text.trim()}',
           ),
-        ),
-      ),
+          _reviewKV(_s('Gender', 'Jinsia'), label(_genderOptions, _genderId)),
+          _reviewKV(
+            _s('Date of birth', 'Tarehe ya kuzaliwa'),
+            _dob == null ? '' : _formatDate(_dob!),
+          ),
+          _reviewKV(
+            _s('Age group', 'Kundi la umri'),
+            label(_ageGroupOptions, _ageGroupId),
+          ),
+          _reviewKV(
+            _s('Marital status', 'Hali ya ndoa'),
+            label(_maritalStatusOptions, _maritalStatusId),
+          ),
+          _reviewKV(_s('Phone', 'Simu'), _phoneCtrl.text.trim()),
+          _reviewKV(_s('Email', 'Barua pepe'), _emailCtrl.text.trim()),
+          _reviewKV(_s('Address', 'Anwani'), _addressCtrl.text.trim()),
+          _reviewKV(_s('Social', 'Mitandao'), socials.join(', ')),
+        ]),
+        _reviewSection(_s('Church', 'Kanisa'), 1, [
+          _reviewKV(_s('Cell', 'Seli'), label(_cellOptions, _cellId)),
+          _reviewKV(
+            _s('Groups', 'Vikundi'),
+            picked(_groupOptions, _groupIds).join(', '),
+          ),
+          _reviewKV(
+            _s('Departments', 'Idara'),
+            picked(_departmentOptions, _departmentIds).join(', '),
+          ),
+        ]),
+        _reviewSection(_s('Family', 'Familia'), 2, [
+          for (final f in _linkedFamilies)
+            _reviewKV(
+              (f['family_name'] ?? 'Family').toString(),
+              [
+                label(_relationshipOptions, f['relationship']?.toString()),
+                if (f['is_head'] == true) _s('Head', 'Kiongozi'),
+                if (((f['members'] as List?)?.length ?? 0) > 0)
+                  '${(f['members'] as List).length} '
+                      '${_s('members', 'wanakaya')}',
+              ].where((p) => p.isNotEmpty).join(' · '),
+            ),
+        ]),
+        _reviewSection(_s('Gifts', 'Karama'), 3, [
+          _reviewKV(
+            _s('Skills', 'Ujuzi'),
+            picked(_skillOptions, _skillIds, _customSkills).join(', '),
+          ),
+          _reviewKV(
+            _s('Spiritual gifts', 'Karama'),
+            picked(_giftOptions, _giftIds, _customGifts).join(', '),
+          ),
+          _reviewKV(
+            _s('Talents', 'Talanta'),
+            picked(_talentOptions, _talentIds, _customTalents).join(', '),
+          ),
+          _reviewKV(
+            _s('Hobbies', 'Mapendeleo'),
+            picked(_hobbyOptions, _hobbyIds, _customHobbies).join(', '),
+          ),
+        ]),
+        _reviewSection(_s('Work', 'Kazi'), 4, [
+          _reviewKV(
+            _s('Employment', 'Ajira'),
+            label(_employmentOptions, _employmentStatusId),
+          ),
+          for (final j in _jobs)
+            _reviewKV(
+              j['is_primary'] == true
+                  ? _s('Main job', 'Kazi kuu')
+                  : _s('Job', 'Kazi'),
+              [
+                (j['title'] ?? '').toString(),
+                (j['employer'] ?? '').toString(),
+              ].where((p) => p.isNotEmpty).join(' · '),
+            ),
+          for (final e in _educationRecords.asMap().entries)
+            _reviewKV(
+              e.key == _highestEducationIndex
+                  ? _s('Education (highest)', 'Elimu (ya juu)')
+                  : _s('Education', 'Elimu'),
+              [
+                _l.tr((e.value['level_label'] ?? '').toString()),
+                (e.value['field_of_study'] ?? '').toString(),
+                (e.value['institution'] ?? '').toString(),
+              ].where((p) => p.isNotEmpty).join(' · '),
+            ),
+        ]),
+      ],
     );
   }
 
-  // A grouped section in the review sheet (hidden if it has no rows).
-  Widget _reviewSection(String title, IconData icon, List<Widget?> rows) {
+  // One section of Review, with Edit to jump back to it.
+  Widget _reviewSection(String title, int section, List<Widget?> rows) {
     final visible = rows.whereType<Widget>().toList();
-    if (visible.isEmpty) return const SizedBox.shrink();
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: _cfSurface(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _cfLine(context)),
+        border: Border(bottom: BorderSide(color: _cfLine(context))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-            child: Row(
-              children: [
-                Icon(icon, size: 16, color: _cfPrimary(context)),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: _cfText(context),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13,
-                  ),
+          Row(
+            children: [
+              Text(
+                title.toUpperCase(),
+                style: TextStyle(
+                  color: _cfMuted(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.1,
                 ),
-              ],
-            ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () => _goToSection(section),
+                style: TextButton.styleFrom(
+                  foregroundColor: _cfPrimary(context),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(_s('Edit', 'Hariri')),
+              ),
+            ],
           ),
-          Divider(height: 1, color: _cfLine(context)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            child: Column(children: visible),
-          ),
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                _s('Nothing added', 'Hakuna kilichoongezwa'),
+                style: TextStyle(color: _cfMuted(context), fontSize: 14.5),
+              ),
+            )
+          else
+            ...visible,
         ],
       ),
     );
   }
 
-  // A single label/value line; returns null when value is empty (so the
-  // section can hide itself when nothing meaningful is present).
+  // A label/value line; null when there is no value, so it isn't shown.
   Widget? _reviewKV(String label, String value) {
     if (value.trim().isEmpty) return null;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 110,
+            width: 120,
             child: Text(
               label,
-              style: TextStyle(color: _cfMuted(context), fontSize: 12),
+              style: TextStyle(color: _cfMuted(context), fontSize: 14),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               value,
               style: TextStyle(
                 color: _cfText(context),
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
               ),
             ),
           ),
@@ -1939,7 +2009,7 @@ class _CompleteProfileState extends State<CompleteProfile>
 
     final brand = _Brand.derive(
       primary: widget.primaryBrandColor ?? _p,
-      secondary: widget.secondaryBrandColor ?? _s,
+      secondary: widget.secondaryBrandColor ?? _accent,
       semantic: widget.semanticColor,
       tertiary: widget.semanticColor,
       darkBgOverride: widget.primaryBackgroundColor,
@@ -1985,837 +2055,682 @@ class _CompleteProfileState extends State<CompleteProfile>
   }
 
   Widget _buildScreen(Size size) {
+    final pages = _pages;
+    final index = _page.clamp(0, pages.length - 1);
+    final page = pages[index];
     return SizedBox(
       width: widget.width ?? size.width,
       height: widget.height ?? size.height,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          if (_step > 0) {
-            _goToStep(_step - 1, forward: false);
-          } else {
-            _exitFlow();
-          }
+          if (!didPop) _back();
         },
         child: Scaffold(
           backgroundColor: _cfBg(context),
           body: SafeArea(
-            child: Column(
-              children: [
-                _buildHeader(),
-                _buildStepBar(),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 280),
-                    transitionBuilder: (child, anim) {
-                      final offset = _forward
-                          ? Tween(
-                              begin: const Offset(0.06, 0),
-                              end: Offset.zero,
-                            )
-                          : Tween(
-                              begin: const Offset(-0.06, 0),
-                              end: Offset.zero,
-                            );
-                      return FadeTransition(
-                        opacity: anim,
-                        child: SlideTransition(
-                          position: offset.animate(
-                            CurvedAnimation(
-                              parent: anim,
-                              curve: Curves.easeOutCubic,
-                            ),
-                          ),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: KeyedSubtree(
-                      key: ValueKey(_step),
-                      child: _buildStep(),
-                    ),
-                  ),
-                ),
-                _buildNavigation(),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── Header with completion ring ─────────────────────────────────────────────
-  Widget _buildHeader() {
-    final fullName =
-        '${_firstNameCtrl.text.trim()} ${_lastNameCtrl.text.trim()}'.trim();
-    final initials = _initials(fullName);
-    final score = _completionScore;
-    final stepAccent = _kStepAccents[_step.clamp(0, _kStepAccents.length - 1)];
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _primaryDark,
-            Color.lerp(_cfPrimary(context), stepAccent, 0.35) ??
-                _cfPrimary(context),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: stepAccent.withOpacity(0.35),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Top bar: exit/back (always present) + step counter.
-          Row(
-            children: [
-              _HeaderIconButton(
-                icon:
-                    _step == 0 ? Icons.close_rounded : Icons.arrow_back_rounded,
-                onTap: _saving
-                    ? null
-                    : () {
-                        if (_step == 0) {
-                          _exitFlow();
-                        } else {
-                          _goToStep(_step - 1, forward: false);
-                        }
-                      },
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white.withOpacity(0.22)),
-                ),
-                child: Text(
-                  '${_step + 1} / ${_kStepLabels.length}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // Identity row.
-          Row(
-            children: [
-              GestureDetector(
-                onTap: _pickPhoto,
-                child: SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: Stack(
-                    children: [
-                      CustomPaint(
-                        size: const Size(64, 64),
-                        painter: _RingPainter(
-                          progress: score,
-                          color: stepAccent,
-                        ),
-                      ),
-                      Positioned(
-                        top: 4,
-                        left: 4,
-                        right: 4,
-                        bottom: 4,
-                        child: CircleAvatar(
-                          backgroundColor: _cfPrimary(context),
-                          backgroundImage: _avatarBytes != null
-                              ? MemoryImage(_avatarBytes!)
-                              : null,
-                          child: _avatarBytes == null
-                              ? Text(
-                                  initials,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 17,
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: stepAccent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: _primaryDark, width: 2),
-                          ),
-                          child: _uploadingImage
-                              ? const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.photo_camera_rounded,
-                                  color: Colors.white,
-                                  size: 12,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      fullName.isEmpty ? _l.t('complete_profile') : fullName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 17,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      widget.churchName?.isNotEmpty == true
-                          ? widget.churchName!
-                          : _l.t('help_church'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFCDE9EF),
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: score,
-                        backgroundColor: Colors.white.withOpacity(0.15),
-                        color: stepAccent,
-                        minHeight: 5,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Text(
-                          '${(score * 100).round()}${_l.t('%_complete')}',
-                          style: const TextStyle(
-                            color: Color(0xFFCDE9EF),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                    _buildTopBar(page, index == pages.length - 1),
+                    _buildProgress(pages, index),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        switchInCurve: Curves.easeOutCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween(
+                              begin: Offset(_forward ? 0.04 : -0.04, 0),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
                           ),
                         ),
-                        if (_isAutoSaving) ...[
-                          const SizedBox(width: 8),
-                          const SizedBox(
-                            width: 9,
-                            height: 9,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.6,
-                              color: Color(0xFFCDE9EF),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _l.t('autosaving'),
-                            style: const TextStyle(
-                              color: Color(0xFFCDE9EF),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ] else if (!_hasUnsavedChanges &&
-                            _lastSavedAt != null) ...[
-                          const SizedBox(width: 8),
-                          const Icon(
-                            Icons.cloud_done_rounded,
-                            size: 11,
-                            color: Color(0xFFCDE9EF),
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            _l.t('saved'),
-                            style: const TextStyle(
-                              color: Color(0xFFCDE9EF),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ],
+                        child: _PageShell(
+                          key: ValueKey(index),
+                          title: page.title,
+                          subtitle: page.subtitle,
+                          child: page.build(),
+                        ),
+                      ),
+                    ),
+                    _buildNavigation(
+                      index == pages.length - 1,
+                      skippable: page.optional,
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(_Page page, bool isLast) {
+    final status = _isAutoSaving
+        ? _l.t('autosaving')
+        : (!_hasUnsavedChanges && _lastSavedAt != null)
+            ? _l.t('saved')
+            : '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 12, 0),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: _page == 0 ? _l.t('save_exit') : _l.t('back'),
+            onPressed: _saving ? null : _back,
+            icon: Icon(
+              _page == 0 ? Icons.close_rounded : Icons.arrow_back_rounded,
+              color: _cfText(context),
+            ),
+          ),
+          const Spacer(),
+          if (status.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                status,
+                style: TextStyle(color: _cfMuted(context), fontSize: 12.5),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  // ── Step bar ────────────────────────────────────────────────────────────────
-  Widget _buildStepBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-      color: _cfBg(context),
+  // Five sections; the current one fills as you move through its screens.
+  Widget _buildProgress(List<_Page> pages, int index) {
+    final section = pages[index].section;
+    final inSection = [
+      for (var i = 0; i < pages.length; i++)
+        if (pages[i].section == section) i,
+    ];
+    final within = inSection.indexOf(index);
+    final isReview = section >= _sectionNames.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 2, 24, 0),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: List.generate(_kStepLabels.length, (i) {
-              final done = i < _step;
-              final active = i == _step;
-              final accent = _kStepAccents[i];
-              return Expanded(
-                child: GestureDetector(
-                  onTap: done ? () => _goToStep(i, forward: false) : null,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 280),
-                          curve: Curves.easeOut,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: done || active ? accent : _cfLine(context),
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: active
-                                ? [
-                                    BoxShadow(
-                                      color: accent.withOpacity(0.5),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                        ),
-                      ),
-                      if (i < _kStepLabels.length - 1) const SizedBox(width: 5),
-                    ],
+            children: [
+              for (var i = 0; i < _sectionNames.length; i++) ...[
+                Expanded(
+                  child: _SectionBar(
+                    fill: i < section
+                        ? 1
+                        : i == section
+                            ? (within + 1) / inSection.length
+                            : 0,
+                    onTap: i < section ? () => _goToSection(i) : null,
                   ),
                 ),
-              );
-            }),
+                if (i < _sectionNames.length - 1) const SizedBox(width: 4),
+              ],
+            ],
           ),
           const SizedBox(height: 10),
           Row(
-            children: List.generate(_kStepLabels.length, (i) {
-              final done = i < _step;
-              final active = i == _step;
-              final accent = _kStepAccents[i];
-              return Expanded(
-                child: GestureDetector(
-                  onTap: done ? () => _goToStep(i, forward: false) : null,
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    children: [
-                      AnimatedScale(
-                        scale: active ? 1.12 : 1.0,
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOut,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 240),
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            gradient: done || active
-                                ? LinearGradient(
-                                    colors: [
-                                      accent,
-                                      Color.lerp(accent, Colors.white, 0.25) ??
-                                          accent,
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  )
-                                : null,
-                            color: done || active ? null : _cfSurface(context),
-                            border: Border.all(
-                              color: done || active ? accent : _cfLine(context),
-                              width: 1.5,
-                            ),
-                            shape: BoxShape.circle,
-                            boxShadow: active
-                                ? [
-                                    BoxShadow(
-                                      color: accent.withOpacity(0.45),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Center(
-                            child: done
-                                ? const Icon(
-                                    Icons.check_rounded,
-                                    size: 17,
-                                    color: Colors.white,
-                                  )
-                                : Icon(
-                                    _kStepIcons[i],
-                                    size: 16,
-                                    color: active
-                                        ? Colors.white
-                                        : _cfMuted(context),
-                                  ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        _kStepLabels[i],
-                        maxLines: 1,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: active || done ? accent : _cfMuted(context),
-                          fontSize: 10.5,
-                          fontWeight: active || done
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        ),
-                      ),
-                    ],
+            children: [
+              Text(
+                (isReview
+                        ? _s('Review', 'Kagua')
+                        : _s(_sectionNames[section].$1,
+                            _sectionNames[section].$2))
+                    .toUpperCase(),
+                style: TextStyle(
+                  color: _cfPrimary(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const Spacer(),
+              if (!isReview)
+                Text(
+                  '${within + 1} / ${inSection.length}',
+                  style: TextStyle(
+                    color: _cfMuted(context),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              );
-            }),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStep() {
-    switch (_step) {
-      case 0:
-        return _identityStep();
-      case 1:
-        return _churchStep();
-      case 2:
-        return _familyStep();
-      case 3:
-        return _giftsStep();
-      default:
-        return _workPrivacyStep();
-    }
-  }
+  // ──────────────────────────────────────────────────────────────────────────
+  // PAGES: one subsection per screen
+  // ──────────────────────────────────────────────────────────────────────────
+  static const _gap = SizedBox(height: 16);
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // STEP 0 — Personal
-  // ──────────────────────────────────────────────────────────────────────────
-  Widget _identityStep() {
-    return _StepShell(
-      title: _l.t('personal_details'),
-      subtitle: _l.t('personal_sub'),
-      step: 0,
+  Widget _profilePage() {
+    final fullName = [
+      _firstNameCtrl.text.trim(),
+      _middleNameCtrl.text.trim(),
+      _lastNameCtrl.text.trim(),
+    ].where((p) => p.isNotEmpty).join(' ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Name
-        _FieldCard(
-          icon: Icons.badge_rounded,
-          title: 'Your name',
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _field(_firstNameCtrl, 'First name', required: true),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _field(_lastNameCtrl, 'Last name', required: true),
-                ),
-              ],
-            ),
-            _field(_middleNameCtrl, 'Middle name'),
-            _field(
-              _preferredUsernameCtrl,
-              'Username',
-              required: true,
-              helperText: 'Shown in chats, groups, and member lists',
-            ),
-            _field(
-              _bioCtrl,
-              'Short bio',
-              maxLines: 3,
-              helperText: 'A line or two about you',
-            ),
-          ],
+        Center(
+          child: _AvatarPicker(
+            bytes: _avatarBytes,
+            initials: _initials(fullName),
+            busy: _uploadingImage,
+            onTap: _pickPhoto,
+          ),
         ),
-
-        // Date of birth — with visibility control
-        _FieldCard(
-          icon: Icons.cake_rounded,
-          title: 'Date of birth',
-          children: [
-            _InlinePrivacyField(
-              icon: Icons.cake_outlined,
-              label: 'Who can see your date of birth',
-              privacyKey: 'date_of_birth',
-              privacyByField: _privacyByField,
-              onPrivacyChanged: (v) =>
-                  setState(() => _privacyByField['date_of_birth'] = v),
-              child: _DateTile(
-                label: 'Date of birth',
-                date: _dob,
-                onTap: () async {
-                  final picked = await _pickDate(
-                    _dob,
-                    earliest: DateTime(1900),
-                    latest: DateTime.now(),
-                  );
-                  if (picked != null) setState(() => _dob = picked);
-                },
+        if (_namesKnown) ...[
+          const SizedBox(height: 14),
+          Center(
+            child: Text(
+              fullName,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _cfText(context),
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            if (_dob != null) _BirthdayCountdown(dob: _dob!),
-          ],
+          ),
+        ],
+        const SizedBox(height: 28),
+        if (!_namesKnown) ...[
+          _field(_firstNameCtrl, _s('First name', 'Jina la kwanza'),
+              required: true),
+          _gap,
+          _field(_middleNameCtrl, _s('Middle name', 'Jina la kati')),
+          _gap,
+          _field(_lastNameCtrl, _s('Surname', 'Jina la ukoo'), required: true),
+          _gap,
+        ],
+        _field(
+          _preferredUsernameCtrl,
+          _s('Username', 'Jina la mtumiaji'),
+          required: true,
         ),
-
-        // Gender & age group
-        _FieldCard(
-          icon: Icons.wc_rounded,
-          title: 'Gender & age group',
-          children: [
-            _SegmentedOptions(
-              label: 'Gender',
-              required: true,
-              options: _genderOptions,
-              value: _genderId,
-              onChanged: (v) => setState(() => _genderId = v),
-            ),
-            _SegmentedOptions(
-              label: 'Age group',
-              required: true,
-              options: _ageGroupOptions,
-              value: _ageGroupId,
-              onChanged: (v) => setState(() => _ageGroupId = v),
-            ),
-          ],
+        _gap,
+        _field(
+          _bioCtrl,
+          _s('Short bio', 'Wasifu mfupi'),
+          maxLines: 3,
+          helperText: _s('A line or two about you',
+              'Mstari mmoja au miwili kukuhusu'),
         ),
-
-        // Marital status — with visibility control
-        _FieldCard(
-          icon: Icons.favorite_rounded,
-          title: 'Marital status',
-          children: [
-            _InlinePrivacyField(
-              icon: Icons.favorite_rounded,
-              label: 'Marital status visibility',
-              privacyKey: 'marital_status',
-              privacyByField: _privacyByField,
-              onPrivacyChanged: (v) =>
-                  setState(() => _privacyByField['marital_status'] = v),
-              child: _SegmentedOptions(
-                label: 'Marital status',
-                options: _maritalStatusOptions,
-                value: _maritalStatusId,
-                onChanged: (v) => setState(() => _maritalStatusId = v),
-              ),
-            ),
-            if (_maritalStatusId == 'married') ...[
-              const SizedBox(height: 4),
-              _DateTile(
-                label: 'Marriage anniversary',
-                date: _anniversary,
-                onTap: () async {
-                  final picked = await _pickDate(
-                    _anniversary,
-                    earliest: DateTime(1900),
-                    latest: DateTime.now(),
-                  );
-                  if (picked != null) setState(() => _anniversary = picked);
-                },
-              ),
-            ],
-          ],
-        ),
-
-        // Contact — no visibility controls
-        _FieldCard(
-          icon: Icons.contact_mail_outlined,
-          title: 'Contact',
-          children: [
-            _field(
-              _emailCtrl,
-              'Email address',
-              readOnly: widget.lockAuthEmail &&
-                  (widget.authEmail?.trim().isNotEmpty ?? false),
-              helperText: widget.authEmail?.trim().isNotEmpty == true
-                  ? 'From your login account'
-                  : null,
-            ),
-            _field(
-              _phoneCtrl,
-              'Phone number',
-              readOnly: widget.lockAuthPhone &&
-                  (widget.authPhoneNumber?.trim().isNotEmpty ?? false),
-              helperText: widget.authPhoneNumber?.trim().isNotEmpty == true
-                  ? 'From your login account'
-                  : null,
-            ),
-            _field(_addressCtrl, 'Physical address', maxLines: 2),
-          ],
-        ),
-
-        // Social accounts — moved here from the Work step, no privacy control
-        _socialCard(),
       ],
     );
   }
 
-  // Social accounts card with realistic brand icons/colors.
-  Widget _socialCard() {
-    return _FieldCard(
-      icon: Icons.share_rounded,
-      title: 'Social accounts',
-      subtitle: 'Optional — help others connect with you',
+  Widget _basicsPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SegmentedOptions(
+          label: _s('Gender', 'Jinsia'),
+          required: true,
+          options: _genderOptions,
+          value: _genderId,
+          onChanged: (v) => setState(() {
+            _genderId = v;
+            _markDirty();
+          }),
+        ),
+        const SizedBox(height: 32),
+        _Label(label: _s('Date of birth', 'Tarehe ya kuzaliwa')),
+        const SizedBox(height: 10),
+        _DateTile(
+          label: _s('Choose date', 'Chagua tarehe'),
+          date: _dob,
+          onTap: () async {
+            final picked = await _pickDate(
+              _dob,
+              earliest: DateTime(1900),
+              latest: DateTime.now(),
+            );
+            if (picked == null) return;
+            setState(() {
+              _dob = picked;
+              _ageGroupId = _ageGroupFor(picked) ?? _ageGroupId;
+              _markDirty();
+            });
+          },
+        ),
+        if (_dob != null) _BirthdayCountdown(dob: _dob!),
+        _visibility('date_of_birth'),
+        const SizedBox(height: 32),
+        _SegmentedOptions(
+          label: _s('Age group', 'Kundi la umri'),
+          required: true,
+          options: _ageGroupOptions,
+          value: _ageGroupId,
+          onChanged: (v) => setState(() {
+            _ageGroupId = v;
+            _markDirty();
+          }),
+        ),
+      ],
+    );
+  }
+
+  Widget _maritalPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SegmentedOptions(
+          label: '',
+          options: _maritalStatusOptions
+              .map((o) => _Option(o.id, _l.tr(o.label)))
+              .toList(),
+          value: _maritalStatusId,
+          onChanged: (v) => setState(() {
+            _maritalStatusId = v;
+            _markDirty();
+          }),
+        ),
+        if (_maritalStatusId == 'married') ...[
+          const SizedBox(height: 32),
+          _Label(label: _s('Wedding anniversary', 'Kumbukumbu ya ndoa')),
+          const SizedBox(height: 10),
+          _DateTile(
+            label: _s('Choose date', 'Chagua tarehe'),
+            date: _anniversary,
+            onTap: () async {
+              final picked = await _pickDate(
+                _anniversary,
+                earliest: DateTime(1900),
+                latest: DateTime.now(),
+              );
+              if (picked != null) {
+                setState(() {
+                  _anniversary = picked;
+                  _markDirty();
+                });
+              }
+            },
+          ),
+        ],
+        const SizedBox(height: 8),
+        _visibility('marital_status', also: const ['anniversary']),
+      ],
+    );
+  }
+
+  Widget _contactPage() {
+    final fromLogin =
+        _s('From your login account', 'Kutoka akaunti yako ya kuingia');
+    final hasPhone = widget.authPhoneNumber?.trim().isNotEmpty ?? false;
+    final hasEmail = widget.authEmail?.trim().isNotEmpty ?? false;
+    return Column(
+      children: [
+        _field(
+          _phoneCtrl,
+          _s('Phone number', 'Namba ya simu'),
+          keyboardType: TextInputType.phone,
+          readOnly: widget.lockAuthPhone && hasPhone,
+          helperText: hasPhone ? fromLogin : null,
+        ),
+        _gap,
+        _field(
+          _emailCtrl,
+          _s('Email address', 'Barua pepe'),
+          keyboardType: TextInputType.emailAddress,
+          readOnly: widget.lockAuthEmail && hasEmail,
+          helperText: hasEmail ? fromLogin : null,
+        ),
+        _gap,
+        _field(
+          _addressCtrl,
+          _s('Where you live', 'Unapoishi'),
+          hint: _s('Street, area, town', 'Mtaa, eneo, mji'),
+          maxLines: 2,
+        ),
+      ],
+    );
+  }
+
+  Widget _socialPage() {
+    return Column(
       children: [
         _SocialField(
           ctrl: _whatsappCtrl,
           platform: 'WhatsApp',
           icon: FontAwesomeIcons.whatsapp,
-          brand: _brandWhatsapp,
           hint: '+255 7XX XXX XXX',
           keyboardType: TextInputType.phone,
         ),
+        _gap,
         _SocialField(
           ctrl: _facebookCtrl,
           platform: 'Facebook',
           icon: FontAwesomeIcons.facebookF,
-          brand: _brandFacebook,
-          hint: 'your Facebook username',
+          hint: _s('Your Facebook username', 'Jina lako la Facebook'),
         ),
+        _gap,
         _SocialField(
           ctrl: _instagramCtrl,
           platform: 'Instagram',
           icon: FontAwesomeIcons.instagram,
-          brand: _brandInstagram,
           hint: '@yourhandle',
         ),
+        _gap,
         _SocialField(
           ctrl: _twitterCtrl,
-          platform: 'X (Twitter)',
+          platform: 'X',
           icon: FontAwesomeIcons.xTwitter,
-          brand: _brandX,
           hint: '@yourhandle',
         ),
+        _gap,
         _SocialField(
           ctrl: _youtubeCtrl,
           platform: 'YouTube',
           icon: FontAwesomeIcons.youtube,
-          brand: _brandYoutube,
           hint: 'youtube.com/@channel',
         ),
+        _gap,
         _SocialField(
           ctrl: _tiktokCtrl,
           platform: 'TikTok',
           icon: FontAwesomeIcons.tiktok,
-          brand: _brandTiktok,
           hint: '@yourhandle',
         ),
       ],
     );
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // STEP 1 — Church
-  // ──────────────────────────────────────────────────────────────────────────
-  Widget _churchStep() {
-    return _StepShell(
-      title: _l.t('church_connection'),
-      subtitle: _l.t('church_sub'),
-      step: 1,
+  Widget _cellPage() {
+    return _SingleChoiceList(
+      label: '',
+      options: _cellOptions,
+      value: _cellId,
+      icon: Icons.groups_3_rounded,
+      required: true,
+      onChanged: (v) => setState(() {
+        _cellId = v;
+        _markDirty();
+      }),
+    );
+  }
+
+  Widget _groupsPage() {
+    return _ChipSelector(
+      label: '',
+      options: _groupOptions,
+      values: _groupIds,
+      onToggle: (id) => setState(() {
+        _toggle(_groupIds, id);
+        _markDirty();
+      }),
+    );
+  }
+
+  Widget _departmentsPage() {
+    return _ChipSelector(
+      label: '',
+      options: _departmentOptions,
+      values: _departmentIds,
+      onToggle: (id) => setState(() {
+        _toggle(_departmentIds, id);
+        _markDirty();
+      }),
+    );
+  }
+
+  Widget _familyPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _InfoNote(
-          icon: Icons.info_outline_rounded,
-          text:
-              'Cell selection is required — ChurchFleva scopes community, attendance, and care through cells.',
-          color: _softPrimary(context),
-          borderColor: _cfPrimary(context),
-          iconColor: _cfPrimary(context),
-        ),
-        _FieldCard(
-          icon: Icons.groups_rounded,
-          title: 'Cell group',
-          required: true,
+        Row(
           children: [
-            _SingleChoiceList(
-              label: 'Select your cell',
-              options: _cellOptions,
-              value: _cellId,
-              icon: Icons.groups_3_rounded,
-              required: true,
-              onChanged: (v) => setState(() => _cellId = v),
+            Expanded(
+              child: _BigChoiceButton(
+                icon: Icons.search_rounded,
+                label: _s('Find family', 'Tafuta familia'),
+                onTap: _openSelectFamilySheet,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _BigChoiceButton(
+                icon: Icons.add_rounded,
+                label: _s('New family', 'Familia mpya'),
+                onTap: _openCreateFamilySheet,
+              ),
             ),
           ],
         ),
-        _FieldCard(
-          icon: Icons.people_rounded,
-          title: 'Groups',
-          subtitle: 'Optional — join any fellowship groups',
-          children: [
-            _ChipSelector(
-              label: 'Fellowship groups',
-              options: _groupOptions,
-              values: _groupIds,
-              onToggle: (id) => setState(() => _toggle(_groupIds, id)),
+        const SizedBox(height: 20),
+        if (_linkedFamilies.isEmpty)
+          Text(
+            _s(
+              'No family added yet. This is optional, but it helps pastoral '
+                  'care.',
+              'Bado hujaongeza familia. Si lazima, lakini inasaidia huduma ya '
+                  'kichungaji.',
             ),
-          ],
-        ),
-        _FieldCard(
-          icon: Icons.business_center_rounded,
-          title: 'Departments',
-          subtitle: 'Optional — serve in departments',
-          children: [
-            _ChipSelector(
-              label: 'Ministry departments',
-              options: _departmentOptions,
-              values: _departmentIds,
-              onToggle: (id) => setState(() => _toggle(_departmentIds, id)),
+            style: TextStyle(
+              color: _cfMuted(context),
+              fontSize: 14,
+              height: 1.4,
             ),
-          ],
-        ),
+          )
+        else
+          for (var i = 0; i < _linkedFamilies.length; i++)
+            _familyRow(i, _linkedFamilies[i]),
       ],
     );
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // STEP 2 — Family
-  // ──────────────────────────────────────────────────────────────────────────
-  Widget _familyStep() {
-    return _StepShell(
-      title: _l.t('family_care'),
-      subtitle: _l.t('family_sub'),
-      step: 2,
-      children: [
-        _InfoNote(
-          icon: Icons.family_restroom_rounded,
-          text:
-              'Add an existing family or create a new one. After adding, set your relationship and add household members who are children or have no smartphone.',
-          color: _softPrimary(context),
-          borderColor: _cfPrimary(context),
-          iconColor: _cfPrimary(context),
-        ),
-
-        // ── Two big action buttons: Select / Create ────────────────────────
-        _FieldCard(
-          icon: Icons.diversity_3_rounded,
-          title: 'Family',
-          subtitle: 'Link the families you belong to',
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _BigChoiceButton(
-                    icon: Icons.groups_rounded,
-                    label: 'Select family',
-                    onTap: _openSelectFamilySheet,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _BigChoiceButton(
-                    icon: Icons.add_circle_outline_rounded,
-                    label: 'Create new family',
-                    onTap: _openCreateFamilySheet,
-                  ),
-                ),
-              ],
+  Widget _familyRow(int i, Map<String, dynamic> fam) {
+    final rel = _l.tr(
+      _labelFor(_relationshipOptions, fam['relationship']?.toString()) ??
+          (fam['relationship']?.toString() ?? ''),
+    );
+    final isHead = fam['is_head'] == true;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: _cfLine(context))),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: _softPrimary(context),
+            child: Icon(
+              Icons.home_outlined,
+              color: _cfPrimary(context),
+              size: 20,
             ),
-            if (_linkedFamilies.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 14,
-                      color: _cfMuted(context),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: InkWell(
+              onTap: () => _openRelationshipForm(i),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (fam['family_name'] ?? 'Family').toString(),
+                    style: TextStyle(
+                      color: _cfText(context),
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'No family added yet. Family is optional, but it helps pastoral care.',
-                        style: TextStyle(
-                          color: _cfMuted(context),
-                          fontSize: 11.5,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    rel.isEmpty
+                        ? _s('Set your role in this family',
+                            'Weka nafasi yako katika familia hii')
+                        : '${_s('You', 'Wewe')}: $rel'
+                            '${isHead ? ' · ${_s('Head', 'Kiongozi')}' : ''}',
+                    style: TextStyle(
+                      color: rel.isEmpty
+                          ? _cfPrimary(context)
+                          : _cfMuted(context),
+                      fontSize: 13.5,
+                      fontWeight:
+                          rel.isEmpty ? FontWeight.w600 : FontWeight.w400,
                     ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-
-        // ── One card per added family ──────────────────────────────────────
-        if (_linkedFamilies.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 2),
-            child: Text(
-              'Added families',
-              style: TextStyle(
-                color: _cfText(context),
-                fontWeight: FontWeight.w900,
-                fontSize: 14,
+                  ),
+                ],
               ),
             ),
           ),
-        ..._linkedFamilies.asMap().entries.map((entry) {
-          final i = entry.key;
-          final fam = entry.value;
-          return _LinkedFamilyCard(
-            family: fam,
-            relationshipLabel: _labelFor(
-                  _relationshipOptions,
-                  fam['relationship']?.toString(),
-                ) ??
-                (fam['relationship']?.toString() ?? ''),
-            onEditRelationship: () => _openRelationshipForm(i),
-            onAddMember: () => _openAddMemberSheet(i),
-            onRemoveFamily: () => setState(() {
+          IconButton(
+            tooltip: _s('Edit role', 'Hariri nafasi'),
+            onPressed: () => _openRelationshipForm(i),
+            icon: Icon(Icons.edit_outlined, size: 20, color: _cfMuted(context)),
+          ),
+          IconButton(
+            tooltip: _s('Remove', 'Ondoa'),
+            onPressed: () => setState(() {
               _linkedFamilies.removeAt(i);
               _markDirty();
             }),
-            onRemoveMember: (mi) => setState(() {
-              final members = (fam['members'] as List?) ?? [];
-              if (mi >= 0 && mi < members.length) members.removeAt(mi);
+            icon: Icon(Icons.close_rounded, size: 20, color: _cfMuted(context)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _membersPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < _linkedFamilies.length; i++) ...[
+          if (i > 0) const SizedBox(height: 28),
+          _Label(label: (_linkedFamilies[i]['family_name'] ?? '').toString()),
+          const SizedBox(height: 4),
+          for (final entry
+              in ((_linkedFamilies[i]['members'] as List?) ?? const [])
+                  .asMap()
+                  .entries)
+            _MemberTile(
+              name: ((entry.value as Map)['full_name'] ?? '').toString(),
+              subtitle: [
+                ((entry.value as Map)['relationship'] ?? '').toString(),
+                ((entry.value as Map)['contact'] ?? '').toString(),
+              ].where((p) => p.isNotEmpty).join(' · '),
+              isChurchMember: (entry.value as Map)['is_church_member'] == true,
+              onRemove: () => setState(() {
+                final members = _linkedFamilies[i]['members'] as List;
+                members.removeAt(entry.key);
+                _markDirty();
+              }),
+            ),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: () => _openAddMemberSheet(i),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: Text(_s('Add a member', 'Ongeza mwanakaya')),
+            style: TextButton.styleFrom(
+              foregroundColor: _cfPrimary(context),
+              padding: EdgeInsets.zero,
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _chipsPage(
+    List<_Option> options,
+    Set<String> values,
+    TextEditingController ctrl,
+    String addLabel,
+    Set<String> custom,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ChipSelector(
+          label: '',
+          options:
+              options.map((o) => _Option(o.id, _l.tr(o.label))).toList(),
+          values: values,
+          onToggle: (id) => setState(() {
+            _toggle(values, id);
+            _markDirty();
+          }),
+        ),
+        const SizedBox(height: 28),
+        _customEntry(ctrl, addLabel, custom),
+      ],
+    );
+  }
+
+  Widget _educationPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [_educationEditor(), _visibility('education')],
+    );
+  }
+
+  Widget _workPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SingleChoiceList(
+          label: _s('Employment status', 'Hali ya ajira'),
+          options: _employmentOptions
+              .map((o) => _Option(o.id, _l.tr(o.label)))
+              .toList(),
+          value: _employmentStatusId,
+          icon: Icons.work_outline_rounded,
+          onChanged: (v) => setState(() {
+            _employmentStatusId = v;
+            _markDirty();
+          }),
+        ),
+        const SizedBox(height: 24),
+        _jobsEditor(),
+        _visibility('employment_status', also: const ['occupation']),
+      ],
+    );
+  }
+
+  // "Who can see this" with the privacy picker, under a field.
+  Widget _visibility(String key, {List<String> also = const []}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        children: [
+          Icon(Icons.visibility_outlined, size: 17, color: _cfMuted(context)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _s('Who can see this', 'Nani anaweza kuona'),
+              style: TextStyle(color: _cfMuted(context), fontSize: 14),
+            ),
+          ),
+          _CompactPrivacyPicker(
+            value: _privacyByField[key] ?? 'members',
+            onChanged: (v) => setState(() {
+              _privacyByField[key] = v;
+              for (final k in also) {
+                _privacyByField[k] = v;
+              }
               _markDirty();
             }),
-          );
-        }),
-      ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -3381,150 +3296,6 @@ class _CompleteProfileState extends State<CompleteProfile>
   // ──────────────────────────────────────────────────────────────────────────
   // STEP 3 — Gifts
   // ──────────────────────────────────────────────────────────────────────────
-  Widget _giftsStep() {
-    return _StepShell(
-      title: _l.t('gifts_service'),
-      subtitle: _l.t('gifts_sub'),
-      step: 3,
-      children: [
-        _FieldCard(
-          icon: Icons.handyman_outlined,
-          title: 'Skills',
-          subtitle: 'What you\'re good at',
-          children: [
-            _ChipSelector(
-              label: 'Skills',
-              options: _skillOptions,
-              values: _skillIds,
-              onToggle: (id) => setState(() => _toggle(_skillIds, id)),
-            ),
-            _customEntry(
-              _customSkillCtrl,
-              'Add a skill',
-              _customSkills,
-              hint: 'Type a skill if it\'s not listed above',
-            ),
-          ],
-        ),
-        _FieldCard(
-          icon: Icons.volunteer_activism_rounded,
-          title: 'Spiritual gifts',
-          subtitle: 'Your gifts for ministry',
-          children: [
-            _ChipSelector(
-              label: 'Spiritual gifts',
-              options: _giftOptions,
-              values: _giftIds,
-              onToggle: (id) => setState(() => _toggle(_giftIds, id)),
-            ),
-            _customEntry(
-              _customGiftCtrl,
-              'Add a gift',
-              _customGifts,
-              hint: 'Type a gift if it\'s not listed above',
-            ),
-          ],
-        ),
-        _FieldCard(
-          icon: Icons.auto_awesome_rounded,
-          title: 'Talents',
-          subtitle: 'Natural abilities you bring',
-          children: [
-            _ChipSelector(
-              label: 'Talents',
-              options: _talentOptions,
-              values: _talentIds,
-              onToggle: (id) => setState(() => _toggle(_talentIds, id)),
-            ),
-            _customEntry(
-              _customTalentCtrl,
-              'Add a talent',
-              _customTalents,
-              hint: 'Type a talent if it\'s not listed above',
-            ),
-          ],
-        ),
-        _FieldCard(
-          icon: Icons.favorite_border_rounded,
-          title: 'Hobbies & interests',
-          subtitle: 'What lights you up outside church',
-          children: [
-            _ChipSelector(
-              label: 'Hobbies',
-              options: _hobbyOptions,
-              values: _hobbyIds,
-              onToggle: (id) => setState(() => _toggle(_hobbyIds, id)),
-            ),
-            _customEntry(
-              _customHobbyCtrl,
-              'Add a hobby',
-              _customHobbies,
-              hint: 'Type a hobby or interest if not listed above',
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // STEP 4 — Work & Education
-  // ──────────────────────────────────────────────────────────────────────────
-  Widget _workPrivacyStep() {
-    return _StepShell(
-      title: _l.t('work_privacy'),
-      subtitle: _l.t('work_sub'),
-      step: 4,
-      children: [
-        // ── Education — one visibility control for the whole section ───────
-        _FieldCard(
-          icon: Icons.school_rounded,
-          title: 'Education',
-          subtitle: 'Add each qualification — we mark your highest for you',
-          children: [
-            _InlinePrivacyField(
-              icon: Icons.school_outlined,
-              label: 'Who can see your education',
-              privacyKey: 'education',
-              privacyByField: _privacyByField,
-              onPrivacyChanged: (v) =>
-                  setState(() => _privacyByField['education'] = v),
-              child: _educationEditor(),
-            ),
-          ],
-        ),
-
-        // ── Work / jobs — supports multiple jobs ───────────────────────────
-        _FieldCard(
-          icon: Icons.work_rounded,
-          title: 'Work',
-          subtitle: 'Optional work information for church connection and care',
-          children: [
-            _InlinePrivacyField(
-              icon: Icons.work_outline_rounded,
-              label: 'Who can see your work',
-              privacyKey: 'employment_status',
-              privacyByField: _privacyByField,
-              onPrivacyChanged: (v) => setState(() {
-                // Single visibility shared across employment + occupation.
-                _privacyByField['employment_status'] = v;
-                _privacyByField['occupation'] = v;
-              }),
-              child: _SingleChoiceList(
-                label: 'Employment status',
-                options: _employmentOptions,
-                value: _employmentStatusId,
-                icon: Icons.work_outline_rounded,
-                onChanged: (v) => setState(() => _employmentStatusId = v),
-              ),
-            ),
-            _jobsEditor(),
-          ],
-        ),
-      ],
-    );
-  }
-
   // ── Jobs editor — a member can hold multiple jobs ─────────────────────────
   Widget _jobsEditor() {
     return Column(
@@ -3549,13 +3320,13 @@ class _CompleteProfileState extends State<CompleteProfile>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: _softSecondary(context),
+                  color: _softPrimary(context),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${_jobs.length}',
                   style: TextStyle(
-                    color: _cfSecondary(context),
+                    color: _cfPrimary(context),
                     fontWeight: FontWeight.w900,
                     fontSize: 12,
                   ),
@@ -3582,11 +3353,11 @@ class _CompleteProfileState extends State<CompleteProfile>
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color:
-                    isPrimary ? _softSecondary(context) : _softPrimary(context),
+                    isPrimary ? _softPrimary(context) : _softPrimary(context),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isPrimary
-                      ? _cfSecondary(context).withOpacity(0.5)
+                      ? _cfPrimary(context).withOpacity(0.5)
                       : _cfPrimary(context).withOpacity(0.25),
                 ),
               ),
@@ -3595,7 +3366,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                   CircleAvatar(
                     radius: 18,
                     backgroundColor:
-                        isPrimary ? _cfSecondary(context) : _cfPrimary(context),
+                        isPrimary ? _cfPrimary(context) : _cfPrimary(context),
                     child: const Icon(
                       Icons.work_rounded,
                       color: Colors.white,
@@ -3629,7 +3400,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _cfSecondary(context),
+                                  color: _cfPrimary(context),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: const Text(
@@ -3660,7 +3431,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                       tooltip: 'Make primary',
                       icon: Icon(
                         Icons.star_outline_rounded,
-                        color: _cfSecondary(context),
+                        color: _cfPrimary(context),
                         size: 20,
                       ),
                       onPressed: () => setState(() {
@@ -3764,11 +3535,11 @@ class _CompleteProfileState extends State<CompleteProfile>
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color:
-                    isHighest ? _softSecondary(context) : _softPrimary(context),
+                    isHighest ? _softPrimary(context) : _softPrimary(context),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isHighest
-                      ? _cfSecondary(context).withOpacity(0.5)
+                      ? _cfPrimary(context).withOpacity(0.5)
                       : _cfPrimary(context).withOpacity(0.25),
                 ),
               ),
@@ -3777,7 +3548,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                   CircleAvatar(
                     radius: 18,
                     backgroundColor:
-                        isHighest ? _cfSecondary(context) : _cfPrimary(context),
+                        isHighest ? _cfPrimary(context) : _cfPrimary(context),
                     child: const Icon(
                       Icons.school_rounded,
                       color: Colors.white,
@@ -3812,7 +3583,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _cfSecondary(context),
+                                  color: _cfPrimary(context),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: const Text(
@@ -4054,84 +3825,83 @@ class _CompleteProfileState extends State<CompleteProfile>
     await SystemNavigator.pop();
   }
 
-  Widget _buildNavigation() {
-    final isLast = _step == _kStepLabels.length - 1;
+  // On optional screens: a quiet "Skip for now" on the left and Continue,
+  // filled and wider, on the right where the thumb rests.
+  Widget _buildNavigation(bool isLast, {required bool skippable}) {
     final canGo = _canContinue && !_saving;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-      decoration: BoxDecoration(
-        color: _cfSurface(context),
-        border: Border(top: BorderSide(color: _cfLine(context))),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 12,
-            offset: const Offset(0, -4),
-          ),
-        ],
-      ),
+    final showSkip = skippable && !isLast;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
       child: Row(
         children: [
-          if (_step > 0) ...[
-            IconButton.outlined(
-              onPressed:
-                  _saving ? null : () => _goToStep(_step - 1, forward: false),
-              icon: const Icon(Icons.arrow_back_rounded),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(50, 50),
-                foregroundColor: _cfText(context),
-                side: BorderSide(color: _cfLine(context)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          if (showSkip) ...[
+            Expanded(
+              child: SizedBox(
+                height: 54,
+                child: TextButton(
+                  onPressed: _saving ? null : () => _goToPage(_page + 1),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _cfMuted(context),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  child: Text(_s('Skip for now', 'Ruka kwa sasa')),
                 ),
               ),
             ),
             const SizedBox(width: 12),
           ],
-          Expanded(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              child: FilledButton.icon(
-                onPressed: canGo
-                    ? () => isLast ? _finish() : _goToStep(_step + 1)
-                    : null,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Icon(
-                        isLast
-                            ? Icons.check_circle_rounded
-                            : Icons.arrow_forward_rounded,
-                      ),
-                label: Text(
-                  isLast ? _l.t('complete_profile_btn') : _l.t('continue'),
-                ),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  // The step accent stays readable on dark surfaces, where
-                  // the deep brand teal blended in and looked disabled.
-                  backgroundColor: isLast
-                      ? _cfSecondary(context)
-                      : _kStepAccents[_step.clamp(0, _kStepAccents.length - 1)],
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: _cfLine(context),
-                  disabledForegroundColor: _cfMuted(context),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          Expanded(flex: 2, child: _continueButton(isLast, canGo)),
         ],
       ),
+    );
+  }
+
+  Widget _continueButton(bool isLast, bool canGo) {
+    return SizedBox(
+        width: double.infinity,
+        height: 54,
+        child: FilledButton(
+          onPressed: canGo
+              ? () {
+                  // A quick double tap runs this twice before the next
+                  // screen is built; recheck so a required one isn't skipped.
+                  if (!_canContinue || _saving) return;
+                  isLast ? _finish() : _goToPage(_page + 1);
+                }
+              : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: _cfPrimary(context),
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: _cfLine(context),
+            disabledForegroundColor: _cfMuted(context),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          child: _saving
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(
+                  isLast ? _l.t('complete_profile_btn') : _l.t('continue'),
+                ),
+        ),
     );
   }
 
@@ -4144,23 +3914,26 @@ class _CompleteProfileState extends State<CompleteProfile>
     String? helperText,
     String? hint,
     int maxLines = 1,
+    TextInputType? keyboardType,
   }) {
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: width),
+        );
     return TextField(
       controller: controller,
       maxLines: maxLines,
       readOnly: readOnly,
-      onChanged: readOnly
-          ? null
-          : (_) => setState(() {
-                _markDirty();
-              }),
-      style: TextStyle(color: _cfText(context), fontWeight: FontWeight.w500),
+      keyboardType: keyboardType,
+      onChanged: readOnly ? null : (_) => setState(_markDirty),
+      style: TextStyle(color: _cfText(context), fontSize: 16),
       decoration: InputDecoration(
         labelText: required ? '$label *' : label,
         hintText: hint,
-        hintStyle: TextStyle(color: _cfMuted(context), fontSize: 12.5),
+        hintStyle: TextStyle(color: _cfMuted(context), fontSize: 14),
         helperText: helperText,
-        helperStyle: TextStyle(color: _cfMuted(context), fontSize: 11),
+        helperStyle: TextStyle(color: _cfMuted(context), fontSize: 12.5),
         suffixIcon: readOnly
             ? Icon(Icons.lock_outline_rounded,
                 color: _cfMuted(context), size: 18)
@@ -4168,22 +3941,15 @@ class _CompleteProfileState extends State<CompleteProfile>
         labelStyle: TextStyle(color: _cfMuted(context)),
         floatingLabelStyle: TextStyle(
           color: _cfPrimary(context),
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
         filled: true,
         fillColor: _cfSurface(context),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: _cfLine(context)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: _cfLine(context)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: _cfPrimary(context), width: 1.5),
-        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: border(_cfLine(context)),
+        enabledBorder: border(_cfLine(context)),
+        focusedBorder: border(_cfPrimary(context), 1.6),
       ),
     );
   }
@@ -4210,12 +3976,12 @@ class _CompleteProfileState extends State<CompleteProfile>
                       values.remove(v);
                       _markDirty();
                     }),
-                    deleteIconColor: _cfSecondary(context),
-                    backgroundColor: _softSecondary(context),
+                    deleteIconColor: _cfPrimary(context),
+                    backgroundColor: _softPrimary(context),
                     side: BorderSide(
-                        color: _cfSecondary(context).withOpacity(0.3)),
+                        color: _cfPrimary(context).withOpacity(0.3)),
                     labelStyle: TextStyle(
-                      color: _cfSecondary(context),
+                      color: _cfPrimary(context),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -4230,7 +3996,7 @@ class _CompleteProfileState extends State<CompleteProfile>
             const SizedBox(width: 8),
             IconButton.filled(
               style: IconButton.styleFrom(
-                backgroundColor: _cfSecondary(context),
+                backgroundColor: _cfPrimary(context),
                 minimumSize: const Size(48, 48),
               ),
               onPressed: () {
@@ -4376,10 +4142,32 @@ String _initials(String fullName) {
 // SUBWIDGETS
 // ══════════════════════════════════════════════════════════════════════════
 
-// ── Header circular icon button (close / back) ───────────────────────────────
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({required this.icon, this.onTap});
-  final IconData icon;
+class _Page {
+  const _Page(
+    this.section,
+    this.title,
+    this.subtitle,
+    this.build, {
+    this.optional = false,
+    this.canNext,
+  });
+
+  /// 0–4 for Personal…Work; 5 is Review.
+  final int section;
+  final String title, subtitle;
+  final Widget Function() build;
+
+  /// Shows Skip in the top bar.
+  final bool optional;
+
+  /// When null, Continue is always enabled.
+  final bool Function()? canNext;
+}
+
+// ── One section of the progress bar ──────────────────────────────────────────
+class _SectionBar extends StatelessWidget {
+  const _SectionBar({required this.fill, this.onTap});
+  final double fill;
   final VoidCallback? onTap;
 
   @override
@@ -4387,405 +4175,185 @@ class _HeaderIconButton extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.16),
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withOpacity(0.24)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: SizedBox(
+            height: 4,
+            child: Stack(
+              children: [
+                Positioned.fill(child: ColoredBox(color: _cfLine(context))),
+                AnimatedFractionallySizedBox(
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.centerLeft,
+                  widthFactor: fill.clamp(0.0, 1.0),
+                  heightFactor: 1,
+                  child: ColoredBox(color: _cfPrimary(context)),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }
 }
 
-// ── Completion ring painter ───────────────────────────────────────────────────
-class _RingPainter extends CustomPainter {
-  const _RingPainter({required this.progress, required this.color});
-  final double progress;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const strokeWidth = 3.5;
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width - strokeWidth) / 2;
-    final bg = Paint()
-      ..color = Colors.white.withOpacity(0.15)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
-    canvas.drawCircle(center, radius, bg);
-    final fg = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress,
-      false,
-      fg,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.progress != progress;
-}
-
-// ── Step shell ────────────────────────────────────────────────────────────────
-class _StepShell extends StatelessWidget {
-  const _StepShell({
+// ── Page: heading and content, no cards ─────────────────────────────────────
+class _PageShell extends StatelessWidget {
+  const _PageShell({
+    super.key,
     required this.title,
     required this.subtitle,
-    required this.children,
-    required this.step,
-  });
-  final String title, subtitle;
-  final int step;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      physics: const BouncingScrollPhysics(),
-      itemCount: children.length + 1,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (_, i) {
-        if (i == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: _kStepAccents[step].withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: _kStepAccents[step].withOpacity(0.35),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _kStepAccents[step].withOpacity(0.12),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    _kStepIcons[step],
-                    size: 26,
-                    color: _kStepAccents[step],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: _cfText(context),
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          height: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          color: _cfMuted(context),
-                          height: 1.3,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-        return children[i - 1];
-      },
-    );
-  }
-}
-
-// ── Field card — primary layout unit ─────────────────────────────────────────
-class _FieldCard extends StatelessWidget {
-  const _FieldCard({
-    required this.icon,
-    required this.title,
-    required this.children,
-    this.subtitle,
-    this.required = false,
-  });
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final bool required;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _cfSurface(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _cfLine(context)),
-        boxShadow: [
-          BoxShadow(
-            color: _cfPrimary(context).withOpacity(0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Card header
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: _isDark(context)
-                    ? [
-                        _cfPrimary(context).withOpacity(0.16),
-                        _cfPrimary(context).withOpacity(0.06),
-                      ]
-                    : [_pPale, const Color(0xFFF2FAFB)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
-              border: Border(bottom: BorderSide(color: _cfLine(context))),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [_cfPrimary(context), _primaryBright],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _cfPrimary(context).withOpacity(0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 19),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: TextStyle(
-                                color: _cfText(context),
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          if (required)
-                            const Text(
-                              ' *',
-                              style: TextStyle(
-                                color: _danger,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          style:
-                              TextStyle(color: _cfMuted(context), fontSize: 11),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Card body
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  children[i],
-                  if (i < children.length - 1) const SizedBox(height: 12),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Inline privacy field — wraps a field with a compact privacy control ───────
-class _InlinePrivacyField extends StatelessWidget {
-  const _InlinePrivacyField({
-    required this.icon,
-    required this.label,
-    required this.privacyKey,
-    required this.privacyByField,
-    required this.onPrivacyChanged,
     required this.child,
   });
-  final IconData icon;
-  final String label, privacyKey;
-  final Map<String, String> privacyByField;
-  final ValueChanged<String> onPrivacyChanged;
+  final String title, subtitle;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final currentId = privacyByField[privacyKey] ?? 'members';
-    final level = _levelFor(currentId);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 32),
+      physics: const BouncingScrollPhysics(),
       children: [
-        child,
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: _cfBg(context),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: _cfLine(context)),
-          ),
-          child: Row(
-            children: [
-              Icon(level.icon, color: _cfPrimary(context), size: 15),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Visible to: ${level.label}',
-                  style: TextStyle(
-                    color: _cfMuted(context),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              _CompactPrivacyPicker(
-                value: currentId,
-                onChanged: onPrivacyChanged,
-              ),
-            ],
+        Text(
+          title,
+          style: TextStyle(
+            color: _cfText(context),
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            height: 1.15,
+            letterSpacing: -0.5,
           ),
         ),
+        const SizedBox(height: 8),
+        Text(
+          subtitle,
+          style: TextStyle(
+            color: _cfMuted(context),
+            fontSize: 15,
+            height: 1.45,
+          ),
+        ),
+        const SizedBox(height: 28),
+        child,
       ],
     );
   }
 }
 
-// ── FieldCard with built-in privacy (passes privacyKey down to body) ─────────
-// We handle this via a separate widget that wraps _FieldCard and appends
-// an inline privacy row at the bottom of the card body.
-// Actually, since _FieldCard is final and we can't subclass, let's just build
-// a dedicated wrapper used when we want card-level privacy.
-// We already handle this by passing privacyKey — let's extend _FieldCard
-// to render a privacy row in the body when privacyKey is given.
-// To keep things clean, we'll make _FieldCard stateful when privacyKey is set.
-// For now, the simpler approach: _InlinePrivacyField wraps individual fields,
-// and for card-level privacy we add it as the last child in `children`.
-// This is already done above in _workPrivacyStep.
+// ── Profile photo ────────────────────────────────────────────────────────────
+class _AvatarPicker extends StatelessWidget {
+  const _AvatarPicker({
+    required this.bytes,
+    required this.initials,
+    required this.busy,
+    required this.onTap,
+  });
+  final Uint8List? bytes;
+  final String initials;
+  final bool busy;
+  final VoidCallback onTap;
 
-// ── Birthday countdown ─────────────────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Change photo',
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 96,
+          height: 96,
+          child: Stack(
+            children: [
+              CircleAvatar(
+                radius: 48,
+                backgroundColor: _softPrimary(context),
+                backgroundImage: bytes == null ? null : MemoryImage(bytes!),
+                child: bytes != null
+                    ? null
+                    : initials == '?'
+                        ? Icon(
+                            Icons.person_outline_rounded,
+                            size: 42,
+                            color: _cfPrimary(context),
+                          )
+                        : Text(
+                            initials,
+                            style: TextStyle(
+                              color: _cfPrimary(context),
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+              ),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: _cfText(context),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _cfBg(context), width: 3),
+                  ),
+                  child: busy
+                      ? Padding(
+                          padding: const EdgeInsets.all(7),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _cfBg(context),
+                          ),
+                        )
+                      : Icon(
+                          Icons.photo_camera_rounded,
+                          size: 15,
+                          color: _cfBg(context),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Next birthday, one quiet line ───────────────────────────────────────────
 class _BirthdayCountdown extends StatelessWidget {
   const _BirthdayCountdown({required this.dob});
   final DateTime dob;
 
   @override
   Widget build(BuildContext context) {
+    final sw = Localizations.localeOf(context).languageCode == 'sw';
     final now = DateTime.now();
-    final nextBirthday = DateTime(now.year, dob.month, dob.day);
-    final adjusted = nextBirthday.isBefore(now)
-        ? DateTime(now.year + 1, dob.month, dob.day)
-        : nextBirthday;
-    final days = adjusted.difference(now).inDays;
-    final age = now.year - dob.year - (nextBirthday.isAfter(now) ? 1 : 0);
-    final isToday = days == 0;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: isToday ? _softSecondary(context) : _softPrimary(context),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isToday
-              ? _cfSecondary(context)
-              : _cfPrimary(context).withOpacity(0.3),
-        ),
-      ),
-      child: Row(
-        children: [
-          Text(
-            isToday ? '🎂' : '🗓️',
-            style: const TextStyle(fontSize: 18),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isToday
-                      ? 'Happy Birthday! 🎉'
-                      : 'Next birthday in $days day${days == 1 ? '' : 's'}',
-                  style: TextStyle(
-                    color:
-                        isToday ? _cfSecondary(context) : _cfPrimary(context),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-                Text(
-                  'Age: $age years old',
-                  style: TextStyle(color: _cfMuted(context), fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ],
+    final today = DateTime(now.year, now.month, now.day);
+    var next = DateTime(now.year, dob.month, dob.day);
+    if (next.isBefore(today)) next = DateTime(now.year + 1, dob.month, dob.day);
+    final days = next.difference(today).inDays;
+    final turning = next.year - dob.year;
+    final text = days == 0
+        ? (sw ? 'Heri ya siku ya kuzaliwa!' : 'Happy birthday!')
+        : sw
+            ? 'Utatimiza miaka $turning baada ya siku $days'
+            : 'Turning $turning in $days day${days == 1 ? '' : 's'}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Text(
+        text,
+        style: TextStyle(color: _cfMuted(context), fontSize: 13.5),
       ),
     );
   }
 }
 
-// ── Compact privacy picker ─────────────────────────────────────────────────────
+// ── Privacy level picker ─────────────────────────────────────────────────────
 class _CompactPrivacyPicker extends StatelessWidget {
   const _CompactPrivacyPicker({required this.value, required this.onChanged});
   final String value;
@@ -4798,30 +4366,22 @@ class _CompactPrivacyPicker extends StatelessWidget {
       initialValue: value,
       onSelected: onChanged,
       tooltip: 'Change visibility',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: _softPrimary(context),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: _cfPrimary(context).withOpacity(0.4)),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(level.icon, size: 12, color: _cfPrimary(context)),
-            const SizedBox(width: 4),
             Text(
               level.label,
               style: TextStyle(
                 color: _cfPrimary(context),
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(width: 2),
             Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 13,
+              Icons.expand_more_rounded,
+              size: 20,
               color: _cfPrimary(context),
             ),
           ],
@@ -4831,27 +4391,21 @@ class _CompactPrivacyPicker extends StatelessWidget {
           .map(
             (l) => PopupMenuItem<String>(
               value: l.id,
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(l.icon, size: 16, color: _cfPrimary(context)),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        l.label,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        l.description,
-                        style:
-                            TextStyle(color: _cfMuted(context), fontSize: 11),
-                      ),
-                    ],
+                  Text(
+                    l.label,
+                    style: TextStyle(
+                      color: _cfText(context),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    l.description,
+                    style: TextStyle(color: _cfMuted(context), fontSize: 12),
                   ),
                 ],
               ),
@@ -4862,152 +4416,58 @@ class _CompactPrivacyPicker extends StatelessWidget {
   }
 }
 
-// ── Full privacy picker (for default visibility) ──────────────────────────────
-class _PrivacyPicker extends StatelessWidget {
-  const _PrivacyPicker({required this.value, required this.onChanged});
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: _kPrivacyLevels.map((level) {
-        final selected = value == level.id;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: GestureDetector(
-            onTap: () => onChanged(level.id),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: selected ? _softPrimary(context) : _cfSurface(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: selected ? _cfPrimary(context) : _cfLine(context),
-                  width: selected ? 1.5 : 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor:
-                        selected ? _cfPrimary(context) : _cfBg(context),
-                    child: Icon(
-                      level.icon,
-                      color: selected ? Colors.white : _cfMuted(context),
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          level.label,
-                          style: TextStyle(
-                            color: selected
-                                ? _cfPrimary(context)
-                                : _cfText(context),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          level.description,
-                          style:
-                              TextStyle(color: _cfMuted(context), fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (selected)
-                    Icon(
-                      Icons.check_circle_rounded,
-                      color: _cfPrimary(context),
-                      size: 18,
-                    ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-}
-
-// ── Social field with platform branding ───────────────────────────────────────
+// ── Social account field ─────────────────────────────────────────────────────
 class _SocialField extends StatelessWidget {
   const _SocialField({
     required this.ctrl,
     required this.platform,
     required this.icon,
     required this.hint,
-    required this.brand,
     this.keyboardType,
   });
   final TextEditingController ctrl;
   final String platform, hint;
   final FaIconData icon;
-  final Color brand;
   final TextInputType? keyboardType;
 
   @override
   Widget build(BuildContext context) {
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: width),
+        );
     return TextField(
       controller: ctrl,
       keyboardType: keyboardType,
-      style: TextStyle(color: _cfText(context), fontWeight: FontWeight.w500),
+      style: TextStyle(color: _cfText(context), fontSize: 16),
       decoration: InputDecoration(
         labelText: platform,
         hintText: hint,
-        hintStyle: TextStyle(color: _cfMuted(context), fontSize: 12),
+        hintStyle: TextStyle(color: _cfMuted(context), fontSize: 14),
         labelStyle: TextStyle(color: _cfMuted(context)),
         floatingLabelStyle: TextStyle(
-          color: brand,
-          fontWeight: FontWeight.w800,
+          color: _cfPrimary(context),
+          fontWeight: FontWeight.w600,
         ),
         prefixIcon: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
-          child: Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: brand.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: FaIcon(icon, color: brand, size: 16),
-          ),
+          padding: const EdgeInsets.only(left: 16, right: 10),
+          child: FaIcon(icon, color: _cfMuted(context), size: 18),
         ),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 46,
-          minHeight: 46,
-        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 44),
         filled: true,
         fillColor: _cfSurface(context),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: _cfLine(context)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: _cfLine(context)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: brand, width: 1.8),
-        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: border(_cfLine(context)),
+        enabledBorder: border(_cfLine(context)),
+        focusedBorder: border(_cfPrimary(context), 1.6),
       ),
     );
   }
 }
 
-// ── Linked family card (old-style): family info + nested members + add btn ────
-// ── Big choice button (Select / Create family) ───────────────────────────────
+// ── Find / New family buttons ────────────────────────────────────────────────
 class _BigChoiceButton extends StatelessWidget {
   const _BigChoiceButton({
     required this.icon,
@@ -5020,320 +4480,23 @@ class _BigChoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: _cfSurface(context),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _cfPrimary(context), width: 1.5),
-            gradient: LinearGradient(
-              colors: [_softPrimary(context), _cfSurface(context)],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 26, color: _cfPrimary(context)),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _cfPrimary(context),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                ),
-              ),
-            ],
-          ),
-        ),
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 20),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        foregroundColor: _cfText(context),
+        backgroundColor: _cfSurface(context),
+        side: BorderSide(color: _cfLine(context)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
       ),
     );
   }
 }
 
-class _LinkedFamilyCard extends StatelessWidget {
-  const _LinkedFamilyCard({
-    required this.family,
-    required this.relationshipLabel,
-    required this.onEditRelationship,
-    required this.onAddMember,
-    required this.onRemoveFamily,
-    required this.onRemoveMember,
-  });
-  final Map<String, dynamic> family;
-  final String relationshipLabel;
-  final VoidCallback onEditRelationship;
-  final VoidCallback onAddMember;
-  final VoidCallback onRemoveFamily;
-  final ValueChanged<int> onRemoveMember;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = (family['family_name'] ?? 'Family').toString();
-    final desc = (family['family_description'] ?? '').toString();
-    final isHead = family['is_head'] == true;
-    final isNew = family['is_new'] == true;
-    final members = (family['members'] as List?) ?? const [];
-
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      decoration: BoxDecoration(
-        color: _cfSurface(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _cfLine(context)),
-        boxShadow: [
-          BoxShadow(
-            color: _cfPrimary(context).withOpacity(0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 13, 8, 13),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: _isDark(context)
-                    ? [
-                        _cfPrimary(context).withOpacity(0.16),
-                        _cfPrimary(context).withOpacity(0.06),
-                      ]
-                    : [_pPale, const Color(0xFFF2FAFB)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
-              border: Border(bottom: BorderSide(color: _cfLine(context))),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [_cfPrimary(context), _primaryBright],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.home_work_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: _cfText(context),
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ),
-                          if (isNew) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _cfSecondary(context),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'New',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (desc.isNotEmpty)
-                        Text(
-                          desc,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              TextStyle(color: _cfMuted(context), fontSize: 11),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: _danger,
-                    size: 20,
-                  ),
-                  onPressed: onRemoveFamily,
-                ),
-              ],
-            ),
-          ),
-
-          // Body
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Your relationship row
-                Container(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
-                  decoration: BoxDecoration(
-                    color: relationshipLabel.isEmpty
-                        ? _softWarn(context)
-                        : _cfBg(context),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.person_rounded,
-                        size: 16,
-                        color: relationshipLabel.isEmpty
-                            ? _warning
-                            : _cfPrimary(context),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          relationshipLabel.isEmpty
-                              ? 'Set your role in this family'
-                              : 'Your role: $relationshipLabel'
-                                  '${isHead ? ' · Head' : ''}',
-                          style: TextStyle(
-                            color: relationshipLabel.isEmpty
-                                ? _warning
-                                : _cfText(context),
-                            fontSize: 12,
-                            fontWeight: relationshipLabel.isEmpty
-                                ? FontWeight.w700
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Edit relationship',
-                        icon: Icon(
-                          relationshipLabel.isEmpty
-                              ? Icons.arrow_forward_rounded
-                              : Icons.edit_rounded,
-                          size: 16,
-                          color: _cfPrimary(context),
-                        ),
-                        onPressed: onEditRelationship,
-                      ),
-                    ],
-                  ),
-                ),
-
-                if (members.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Family members',
-                    style: TextStyle(
-                      color: _cfText(context),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
-                  ...members.asMap().entries.map((me) {
-                    final m = me.value as Map;
-                    final rel = (m['relationship'] ?? '').toString();
-                    final contact = (m['contact'] ?? '').toString();
-                    final sub = [
-                      if (rel.isNotEmpty) rel,
-                      if (contact.isNotEmpty) contact,
-                    ].join(' · ');
-                    return _MemberTile(
-                      name: (m['full_name'] ?? '').toString(),
-                      subtitle: sub,
-                      isChurchMember: m['is_church_member'] == true,
-                      onRemove: () => onRemoveMember(me.key),
-                    );
-                  }),
-                ],
-
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 13,
-                      color: _cfMuted(context),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        'Add members who are children or have no smartphone.',
-                        style: TextStyle(
-                          color: _cfMuted(context),
-                          fontSize: 10.5,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: onAddMember,
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: const Text('Add member to this family'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(46),
-                      foregroundColor: _cfPrimary(context),
-                      side: BorderSide(color: _cfPrimary(context), width: 1.4),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Member tile ────────────────────────────────────────────────────────────────
+// ── Household member row ─────────────────────────────────────────────────────
 class _MemberTile extends StatelessWidget {
   const _MemberTile({
     required this.name,
@@ -5347,78 +4510,52 @@ class _MemberTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sw = Localizations.localeOf(context).languageCode == 'sw';
+    final detail = [
+      subtitle,
+      if (isChurchMember) sw ? 'Mshirika' : 'Member',
+    ].where((p) => p.isNotEmpty).join(' · ');
     return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: _cfSurface(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _cfLine(context)),
+        border: Border(bottom: BorderSide(color: _cfLine(context))),
       ),
       child: Row(
         children: [
           CircleAvatar(
-            radius: 18,
+            radius: 19,
             backgroundColor: _softPrimary(context),
             child: Text(
               name.isNotEmpty ? name[0].toUpperCase() : '?',
               style: TextStyle(
                 color: _cfPrimary(context),
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        color: _cfText(context),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
-                    if (isChurchMember) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _softSecondary(context),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'Member',
-                          style: TextStyle(
-                            color: _cfSecondary(context),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
                 Text(
-                  subtitle,
-                  style: TextStyle(color: _cfMuted(context), fontSize: 12),
+                  name,
+                  style: TextStyle(
+                    color: _cfText(context),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
                 ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    style: TextStyle(color: _cfMuted(context), fontSize: 13),
+                  ),
               ],
             ),
           ),
           IconButton(
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              color: _cfMuted(context),
-              size: 18,
-            ),
+            icon: Icon(Icons.close_rounded, color: _cfMuted(context), size: 20),
             onPressed: onRemove,
           ),
         ],
@@ -5427,62 +4564,7 @@ class _MemberTile extends StatelessWidget {
   }
 }
 
-// ── Summary row (for confirmation sheet) ──────────────────────────────────────
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-  final IconData icon;
-  final String label, value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: _softPrimary(context),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: _cfPrimary(context), size: 16),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: _cfMuted(context),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: _cfText(context),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Info note ────────────────────────────────────────────────────────────────
+// ── Info note: an icon and quiet text, no box ────────────────────────────────
 class _InfoNote extends StatelessWidget {
   const _InfoNote({
     required this.icon,
@@ -5497,31 +4579,22 @@ class _InfoNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: iconColor, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: _cfText(context),
-                height: 1.35,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: _cfMuted(context), size: 18),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: _cfMuted(context),
+              height: 1.4,
+              fontSize: 13.5,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -5555,43 +4628,95 @@ class _DateTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          color: _cfSurface(context),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: date == null ? _cfLine(context) : _cfPrimary(context),
-            width: date == null ? 1 : 1.5,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.calendar_month_rounded,
-              color: date == null ? _cfMuted(context) : _cfPrimary(context),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                date == null
-                    ? (required ? '$label *' : label)
-                    : DateFormat.yMMMd().format(date!),
-                style: TextStyle(
-                  color: date == null ? _cfMuted(context) : _cfText(context),
-                  fontWeight: date == null ? FontWeight.w500 : FontWeight.w700,
+    return Material(
+      color: _cfSurface(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: _cfLine(context)),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+          child: Row(
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 19,
+                color: _cfMuted(context),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  date == null
+                      ? (required ? '$label *' : label)
+                      : DateFormat.yMMMMd().format(date!),
+                  style: TextStyle(
+                    color: date == null ? _cfMuted(context) : _cfText(context),
+                    fontSize: 16,
+                    fontWeight: date == null ? FontWeight.w400 : FontWeight.w600,
+                  ),
                 ),
               ),
+              Icon(Icons.expand_more_rounded, color: _cfMuted(context)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Selectable pill (one accent: filled when selected) ──────────────────────
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.check = false,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool check;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = StadiumBorder(
+      side: BorderSide(
+        color: selected ? _cfPrimary(context) : _cfLine(context),
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? _cfPrimary(context) : _cfSurface(context),
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (check && selected) ...[
+                  const Icon(Icons.check_rounded, size: 16, color: Colors.white),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : _cfText(context),
+                    fontSize: 14.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: date == null ? _cfMuted(context) : _cfPrimary(context),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -5626,41 +4751,28 @@ class _SegmentedOptions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Label(label: label, required: required),
-        const SizedBox(height: 8),
+        if (label.isNotEmpty) ...[
+          _Label(label: label, required: required),
+          const SizedBox(height: 12),
+        ],
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: options
-              .map(
-                (option) => ChoiceChip(
-                  label: Text(option.label),
-                  selected: value == option.id,
-                  onSelected: (_) => onChanged(option.id),
-                  selectedColor: _cfPrimary(context),
-                  backgroundColor: _cfSurface(context),
-                  side: BorderSide(
-                    color: value == option.id
-                        ? _cfPrimary(context)
-                        : _cfLine(context),
-                  ),
-                  labelStyle: TextStyle(
-                    color: value == option.id ? Colors.white : _cfText(context),
-                    fontWeight:
-                        value == option.id ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              )
-              .toList(),
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final option in options)
+              _Pill(
+                label: option.label,
+                selected: value == option.id,
+                onTap: () => onChanged(option.id),
+              ),
+          ],
         ),
       ],
     );
   }
 }
 
+// A list of rows with a radio on the right; no boxes.
 class _SingleChoiceList extends StatelessWidget {
   const _SingleChoiceList({
     required this.label,
@@ -5692,58 +4804,44 @@ class _SingleChoiceList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Label(label: label, required: required),
-        const SizedBox(height: 8),
-        ...options.map((option) {
-          final selected = value == option.id;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: GestureDetector(
-              onTap: () => onChanged(option.id),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: selected ? _softPrimary(context) : _cfSurface(context),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: selected ? _cfPrimary(context) : _cfLine(context),
-                    width: selected ? 1.5 : 1,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(icon,
-                        color:
-                            selected ? _cfPrimary(context) : _cfMuted(context),
-                        size: 18),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        option.label,
-                        style: TextStyle(
-                          color:
-                              selected ? _cfPrimary(context) : _cfText(context),
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w500,
-                        ),
+        if (label.isNotEmpty) ...[
+          _Label(label: label, required: required),
+          const SizedBox(height: 4),
+        ],
+        for (final option in options)
+          InkWell(
+            onTap: () => onChanged(option.id),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: _cfLine(context))),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      option.label,
+                      style: TextStyle(
+                        color: _cfText(context),
+                        fontSize: 16,
+                        fontWeight: value == option.id
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                       ),
                     ),
-                    if (selected)
-                      Icon(
-                        Icons.check_circle_rounded,
-                        color: _cfPrimary(context),
-                        size: 18,
-                      ),
-                  ],
-                ),
+                  ),
+                  Icon(
+                    value == option.id
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: value == option.id
+                        ? _cfPrimary(context)
+                        : _cfMuted(context).withOpacity(0.6),
+                  ),
+                ],
               ),
             ),
-          );
-        }),
+          ),
       ],
     );
   }
@@ -5763,7 +4861,7 @@ class _ChipSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (options.length > 8) {
+    if (options.length > 12) {
       return _MultiSelectField(
         label: label,
         options: options,
@@ -5774,31 +4872,22 @@ class _ChipSelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Label(label: label),
-        const SizedBox(height: 8),
+        if (label.isNotEmpty) ...[
+          _Label(label: label),
+          const SizedBox(height: 12),
+        ],
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: options.map((option) {
-            final selected = values.contains(option.id);
-            return FilterChip(
-              label: Text(option.label),
-              selected: selected,
-              onSelected: (_) => onToggle(option.id),
-              selectedColor: _softSecondary(context),
-              checkmarkColor: _cfSecondary(context),
-              backgroundColor: _cfSurface(context),
-              side: BorderSide(
-                  color: selected ? _cfSecondary(context) : _cfLine(context)),
-              labelStyle: TextStyle(
-                color: selected ? _cfSecondary(context) : _cfText(context),
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final option in options)
+              _Pill(
+                label: option.label,
+                selected: values.contains(option.id),
+                check: true,
+                onTap: () => onToggle(option.id),
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-            );
-          }).toList(),
+          ],
         ),
       ],
     );
@@ -5984,7 +5073,7 @@ class _MultiSelectField extends StatelessWidget {
               border: Border.all(
                   color: values.isEmpty
                       ? _cfLine(context)
-                      : _cfSecondary(context)),
+                      : _cfPrimary(context)),
             ),
             child: Row(
               children: [
@@ -5992,7 +5081,7 @@ class _MultiSelectField extends StatelessWidget {
                   Icons.checklist_rounded,
                   color: values.isEmpty
                       ? _cfMuted(context)
-                      : _cfSecondary(context),
+                      : _cfPrimary(context),
                   size: 18,
                 ),
                 const SizedBox(width: 12),
@@ -6021,12 +5110,12 @@ class _MultiSelectField extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: values.isEmpty
                         ? _cfBg(context)
-                        : _softSecondary(context),
+                        : _softPrimary(context),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: values.isEmpty
                           ? _cfLine(context)
-                          : _cfSecondary(context),
+                          : _cfPrimary(context),
                     ),
                   ),
                   child: Text(
@@ -6034,7 +5123,7 @@ class _MultiSelectField extends StatelessWidget {
                     style: TextStyle(
                       color: values.isEmpty
                           ? _cfMuted(context)
-                          : _cfSecondary(context),
+                          : _cfPrimary(context),
                       fontWeight: FontWeight.w900,
                       fontSize: 12,
                     ),
@@ -6118,7 +5207,7 @@ class _MultiSelectField extends StatelessWidget {
                         return CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           value: sel,
-                          activeColor: _cfSecondary(ctx),
+                          activeColor: _cfPrimary(ctx),
                           title: Text(
                             o.label,
                             style: TextStyle(
@@ -6241,12 +5330,13 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (label.isEmpty) return const SizedBox.shrink();
     return Text(
       required ? '$label *' : label,
       style: TextStyle(
         color: _cfText(context),
-        fontSize: 13,
-        fontWeight: FontWeight.w800,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
       ),
     );
   }

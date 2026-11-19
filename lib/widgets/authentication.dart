@@ -1310,20 +1310,25 @@ class _LoginScreenState extends State<_LoginScreen> {
                       : const Icon(Icons.g_mobiledata_rounded, size: 32),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _SocialLogoButton(
-                  semanticLabel: widget.l.continueApple,
-                  isDark: widget.isDark,
-                  loading: widget.appleLoading,
-                  onTap: widget.onApple,
-                  child: Icon(
-                    Icons.apple,
-                    size: 28,
-                    color: widget.isDark ? Colors.white : Colors.black,
+              // Sign in with Apple is for Apple devices (and the web);
+              // Android users get Google only.
+              if (kIsWeb ||
+                  defaultTargetPlatform != TargetPlatform.android) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _SocialLogoButton(
+                    semanticLabel: widget.l.continueApple,
+                    isDark: widget.isDark,
+                    loading: widget.appleLoading,
+                    onTap: widget.onApple,
+                    child: Icon(
+                      Icons.apple,
+                      size: 28,
+                      color: widget.isDark ? Colors.white : Colors.black,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
           if (widget.onGuest != null) ...[

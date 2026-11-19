@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -40,6 +41,19 @@ class CompleteProfileRoute extends StatelessWidget {
             initialFirstName: profile?.firstName,
             initialMiddleName: profile?.middleName,
             initialLastName: profile?.surname,
+            initialGenderId: profile?.gender.name,
+            initialDateOfBirth: profile?.dateOfBirth,
+            initialAgeGroupId: switch (profile?.ageGroup) {
+              AgeGroup.child => 'child',
+              AgeGroup.youth => 'young-adult',
+              AgeGroup.adult => 'adult',
+              AgeGroup.elder => 'senior',
+              null => null,
+            },
+            initialDobPrivacy: profile?.dateOfBirthPrivacy.name,
+            initialPhotoBytes: profile?.photoBytes == null
+                ? null
+                : Uint8List.fromList(profile!.photoBytes!),
             cellOptionsJson: _optionsJson(church?.cells),
             groupOptionsJson: _optionsJson(church?.groups),
             departmentOptionsJson: _optionsJson(church?.departments),
