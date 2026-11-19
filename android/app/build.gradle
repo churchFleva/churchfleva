@@ -61,6 +61,24 @@ android {
         versionName flutterVersionName
     }
 
+    // One app per edition (docs/onboarding.md, "Two editions"). Each flavor
+    // is its own store app with its own ID and name; behaviour comes from
+    // the matching --dart-define values, e.g.
+    //   flutter build apk --flavor shared
+    //   flutter build apk --flavor klpt --dart-define=EDITION=dedicated --dart-define=DOMAIN_ID=klpt
+    flavorDimensions += "edition"
+    productFlavors {
+        shared {
+            dimension "edition"
+            resValue "string", "app_name", "ChurchFleva"
+        }
+        klpt {
+            dimension "edition"
+            applicationIdSuffix ".klpt"
+            resValue "string", "app_name", "KLPT"
+        }
+    }
+
    signingConfigs {
        release {
            keyAlias keystoreProperties['keyAlias']

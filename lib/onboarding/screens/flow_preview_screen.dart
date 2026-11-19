@@ -178,7 +178,8 @@ class FlowPreviewScreen extends StatelessWidget {
           _Scenario(
             Icons.explore_outlined,
             'Browse as a guest',
-            'Choose a denomination, then a church that welcomes guests.',
+            'A list of churches that welcome guests, filtered by location and '
+                'denomination, or on a map.',
             () => start(OnbRoutes.guestDomain),
           ),
         ]

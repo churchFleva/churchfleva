@@ -9,6 +9,26 @@
 /// public client key (access is enforced by row level security), so it is
 /// safe to ship in the app.
 abstract final class AppConfig {
+  /// Map tiles for church maps and pickers. OpenStreetMap's own servers
+  /// are fine for development only; production should use a tile provider
+  /// (MapTiler, Stadia, Mapbox) with its key in this URL:
+  ///     --dart-define=MAP_TILE_URL=https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=...
+  static const String mapTileUrl = String.fromEnvironment(
+    'MAP_TILE_URL',
+    defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  );
+
+  /// Sent with tile requests, as OpenStreetMap's tile policy requires.
+  static const String mapUserAgent = 'com.churchfleva.app';
+
+  /// Place search and address lookup (lib/onboarding/place_search.dart).
+  /// The public Photon server is for development; production should point
+  /// at a self-hosted Photon or swap in a paid provider.
+  static const String placeSearchUrl = String.fromEnvironment(
+    'PLACE_SEARCH_URL',
+    defaultValue: 'https://photon.komoot.io',
+  );
+
   static const String appName = 'churchFLeva';
 
   static const String supabaseUrl = String.fromEnvironment(

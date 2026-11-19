@@ -1,23 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '/app/edition.dart';
 import '/app/router.dart';
 import '../l10n.dart';
+import '../location.dart';
 import '../models.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
-import '../sample_onboarding_repository.dart' show distanceKm;
+import '../widgets/church_map.dart';
 import '../widgets/onboarding_ui.dart';
+import 'place_search_screen.dart';
 
-// Until GPS is wired up, "Near me" measures from central Dar es Salaam.
-const _sampleLat = -6.7924;
-const _sampleLng = 39.2083;
-
-/// Find a church by name, by the domain's filter level (e.g. Province),
-/// near me, or by the code on its QR poster.
+/// Find a church: search by name; search a place (Bolt-style) or use the
+/// phone's GPS to see the nearest churches; filter by denomination in the
+/// shared app; switch between a list and a map; or type the code from the
+/// church's QR poster.
 ///
 /// Members ask to join; guests ([guestMode]) visit a church's public content.
 class FindChurchScreen extends StatefulWidget {
@@ -35,12 +36,25 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
   final _query = TextEditingController();
   Timer? _debounce;
 
+  /// Denominations to filter by (shared app only).
   List<Domain> _domains = [];
+
+  /// The chosen denomination; null means all of them.
   Domain? _domain;
-  List<OrgUnit> _units = [];
-  OrgUnit? _unit;
+
+  /// Churches are sorted by distance from here when set: the user's
+  /// position ([_nearMe]) or a searched place ([_placeName]).
+  LatLng? _near;
+  String? _placeName;
   bool _nearMe = false;
+  bool _locating = false;
+
+  /// How far around a searched place to look.
+  static const _radiusKm = 50.0;
+  bool _mapView = false;
   List<Church>? _results;
+
+  bool get _dedicated => AppEdition.current.isDedicated;
 
   @override
   void initState() {
@@ -56,25 +70,15 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
   }
 
   Future<void> _init() async {
-    final edition = AppEdition.current;
-    if (edition.isDedicated) {
+    final all = await _repo.domains(guestOnly: widget.guestMode);
+    if (_dedicated) {
       // A dedicated app belongs to one denomination: never ask for it.
-      final all = await _repo.domains();
-      _domain = all.where((d) => d.id == edition.domainId).firstOrNull;
-    } else if (widget.guestMode && _session.guestDomain != null) {
-      _domain = _session.guestDomain;
+      _domain =
+          all.where((d) => d.id == AppEdition.current.domainId).firstOrNull;
     } else {
-      _domains = await _repo.domains(guestOnly: widget.guestMode);
-      _domain = _domains.isNotEmpty ? _domains.first : null;
+      _domains = all;
     }
-    await _loadUnits();
     await _search();
-  }
-
-  Future<void> _loadUnits() async {
-    _unit = null;
-    _units = _domain == null ? [] : await _repo.filterUnits(_domain!.id);
-    if (mounted) setState(() {});
   }
 
   Future<void> _search() async {
@@ -82,17 +86,79 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
     final list = await _repo.searchChurches(
       domainId: _domain?.id,
       query: _query.text,
-      unitId: _unit?.id,
-      nearLatitude: _nearMe ? _sampleLat : null,
-      nearLongitude: _nearMe ? _sampleLng : null,
+      nearLatitude: _near?.latitude,
+      nearLongitude: _near?.longitude,
+      radiusKm: _placeName != null ? _radiusKm : null,
       guestOnly: widget.guestMode,
     );
-    if (mounted) setState(() => _results = list);
+    if (!mounted) return;
+    // In the shared app, guests only see denominations that allow them.
+    final allowed = _domains.map((d) => d.id).toSet();
+    setState(() => _results = _dedicated || allowed.isEmpty
+        ? list
+        : list.where((c) => allowed.contains(c.domainId)).toList());
   }
 
   void _onQuery(String _) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), _search);
+  }
+
+  Future<void> _toggleNearMe() async {
+    if (_nearMe) {
+      setState(() {
+        _nearMe = false;
+        _near = null;
+      });
+      _search();
+      return;
+    }
+    setState(() => _locating = true);
+    final here = await currentPosition();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (here == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr(
+          context,
+          "Couldn't get your location. Turn location on, or filter by region "
+              'instead.',
+          'Imeshindikana kupata mahali ulipo. Washa location, au chuja kwa '
+              'mkoa badala yake.',
+        )),
+      ));
+      return;
+    }
+    setState(() {
+      _near = here;
+      _nearMe = true;
+      _placeName = null;
+    });
+    _search();
+  }
+
+  Future<void> _pickPlace() async {
+    final place = await PlaceSearchScreen.open(
+      context,
+      near: _near,
+      hint: tr(context, 'Search an area, e.g. Mbezi Beach',
+          'Tafuta eneo, mf. Mbezi Beach'),
+    );
+    if (place == null || !mounted) return;
+    setState(() {
+      _near = place.point;
+      _placeName = place.name;
+      _nearMe = false;
+    });
+    _search();
+  }
+
+  void _clearPlace() {
+    setState(() {
+      _near = null;
+      _placeName = null;
+    });
+    _search();
   }
 
   Future<void> _openChurch(Church church) async {
@@ -107,6 +173,7 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
       ),
       builder: (_) => _ChurchSheet(
         church: church,
+        denomination: _denominationOf(church),
         guestMode: widget.guestMode,
         onAction: () async {
           Navigator.of(context).pop();
@@ -123,6 +190,11 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
     );
   }
 
+  /// The denomination name to show on a church, shared app only.
+  String? _denominationOf(Church church) => _dedicated
+      ? null
+      : _domains.where((d) => d.id == church.domainId).firstOrNull?.shortName;
+
   Future<void> _scanQr() async {
     final c = OnbColors.of(context);
     final church = await showModalBottomSheet<Church>(
@@ -138,37 +210,69 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
     if (church != null && mounted) _openChurch(church);
   }
 
+  Widget _chip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    IconData? icon,
+    bool busy = false,
+  }) {
+    final c = OnbColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        selected: selected,
+        onSelected: (_) => onTap(),
+        showCheckmark: false,
+        avatar: busy
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : icon == null
+                ? null
+                : Icon(icon,
+                    size: 16, color: selected ? Colors.white : c.primary),
+        label: Text(label),
+        selectedColor: c.primary,
+        backgroundColor: c.surface,
+        labelStyle: TextStyle(
+          color: selected ? Colors.white : c.text,
+          fontWeight: FontWeight.w600,
+        ),
+        side: BorderSide(color: selected ? c.primary : c.line),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
-    final domain = _domain;
-    final unitLabel = domain == null
-        ? ''
-        : (isSwahili(context)
-            ? domain.filterLevelLabelSw
-            : domain.filterLevelLabel);
     final results = _results;
+    final near = _near;
 
     return OnboardingScaffold(
       step: widget.guestMode ? null : 2,
       steps: widget.guestMode ? null : 3,
       onBack: () => context.safePop(),
       title: widget.guestMode
-          ? tr(context, 'Choose a church to visit',
-              'Chagua kanisa la kutembelea')
+          ? tr(context, 'Churches you can visit',
+              'Makanisa unayoweza kutembelea')
           : tr(context, 'Find your church', 'Tafuta kanisa lako'),
       subtitle: widget.guestMode
           ? tr(
               context,
-              '${domain?.shortName ?? ''} churches that welcome guests.',
-              'Makanisa ya ${domain?.shortName ?? ''} yanayokaribisha wageni.',
+              'Browse their sermons, Word of the Day and events. No account '
+                  'needed.',
+              'Tazama mahubiri, Neno la Siku na matukio yao. Huhitaji akaunti.',
             )
           : tr(
               context,
-              'Search by name, browse by $unitLabel, find one near you, or '
+              'Search by name, filter by location, find one near you, or '
                   "scan the QR code on your church's notice board.",
-              'Tafuta kwa jina, kwa $unitLabel, karibu nawe, au changanua '
-                  'msimbo wa QR kwenye ubao wa matangazo wa kanisa lako.',
+              'Tafuta kwa jina, chuja kwa mahali, tafuta karibu nawe, au '
+                  'changanua msimbo wa QR kwenye ubao wa matangazo wa kanisa.',
             ),
       headerTrailing: IconButton.filledTonal(
         tooltip: tr(context, 'Scan church QR code', 'Changanua QR ya kanisa'),
@@ -176,24 +280,6 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
         icon: const Icon(Icons.qr_code_scanner_rounded),
       ),
       children: [
-        if (!widget.guestMode && _domains.length > 1) ...[
-          Text(
-            tr(context, 'Denomination', 'Dhehebu'),
-            style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          ChoiceChips<Domain>(
-            options: _domains,
-            selected: _domain,
-            labelOf: (d) => d.shortName,
-            onSelected: (d) async {
-              setState(() => _domain = d);
-              await _loadUnits();
-              _search();
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
         TextField(
           controller: _query,
           onChanged: _onQuery,
@@ -219,87 +305,126 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              FilterChip(
-                selected: _nearMe,
-                onSelected: (v) {
-                  setState(() => _nearMe = v);
-                  _search();
-                },
-                avatar: Icon(Icons.near_me_rounded,
-                    size: 16, color: _nearMe ? Colors.white : c.primary),
-                label: Text(tr(context, 'Near me', 'Karibu nami')),
-                showCheckmark: false,
-                selectedColor: c.primary,
-                labelStyle: TextStyle(
-                  color: _nearMe ? Colors.white : c.text,
-                  fontWeight: FontWeight.w600,
-                ),
-                side: BorderSide(color: _nearMe ? c.primary : c.line),
-                backgroundColor: c.surface,
+              _chip(
+                icon: _placeName == null
+                    ? Icons.search_rounded
+                    : Icons.close_rounded,
+                label: _placeName ?? tr(context, 'Search area', 'Tafuta eneo'),
+                selected: _placeName != null,
+                onTap: _placeName == null ? _pickPlace : _clearPlace,
               ),
-              const SizedBox(width: 8),
-              for (final unit in _units) ...[
-                ChoiceChip(
-                  selected: _unit?.id == unit.id,
-                  onSelected: (v) {
-                    setState(() => _unit = v ? unit : null);
+              _chip(
+                icon: Icons.near_me_rounded,
+                label: tr(context, 'Near me', 'Karibu nami'),
+                selected: _nearMe,
+                busy: _locating,
+                onTap: _toggleNearMe,
+              ),
+              // Denomination is just another filter, shared app only.
+              if (!_dedicated && _domains.length > 1) ...[
+                Container(
+                  width: 1,
+                  height: 24,
+                  margin: const EdgeInsets.only(right: 8),
+                  color: c.line,
+                ),
+                _chip(
+                  label: tr(context, 'All', 'Yote'),
+                  selected: _domain == null,
+                  onTap: () {
+                    setState(() => _domain = null);
                     _search();
                   },
-                  label: Text(unit.name),
-                  showCheckmark: false,
-                  selectedColor: c.primary,
-                  labelStyle: TextStyle(
-                    color: _unit?.id == unit.id ? Colors.white : c.text,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  side: BorderSide(
-                      color: _unit?.id == unit.id ? c.primary : c.line),
-                  backgroundColor: c.surface,
                 ),
-                const SizedBox(width: 8),
+                for (final d in _domains)
+                  _chip(
+                    label: d.shortName,
+                    selected: _domain?.id == d.id,
+                    onTap: () {
+                      setState(() => _domain = d);
+                      _search();
+                    },
+                  ),
               ],
             ],
           ),
         ),
-        if (_nearMe)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              tr(context, 'Sorted by distance from you',
-                  'Yamepangwa kwa umbali kutoka ulipo'),
-              style: TextStyle(color: c.muted, fontSize: 12.5),
-            ),
-          ),
         const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                results == null
+                    ? ''
+                    : [
+                        tr(
+                          context,
+                          results.length == 1
+                              ? '1 church'
+                              : '${results.length} churches',
+                          'Makanisa ${results.length}',
+                        ),
+                        if (_placeName != null)
+                          tr(context, 'within ${_radiusKm.round()} km',
+                              'ndani ya km ${_radiusKm.round()}')
+                        else if (_nearMe)
+                          tr(context, 'nearest first', 'ya karibu kwanza'),
+                      ].join(' · '),
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                selectedBackgroundColor: c.primary,
+                selectedForegroundColor: Colors.white,
+                foregroundColor: c.text,
+              ),
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  icon: const Icon(Icons.view_list_rounded, size: 18),
+                  tooltip: tr(context, 'List', 'Orodha'),
+                ),
+                ButtonSegment(
+                  value: true,
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  tooltip: tr(context, 'Map', 'Ramani'),
+                ),
+              ],
+              selected: {_mapView},
+              onSelectionChanged: (v) => setState(() => _mapView = v.first),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         if (results == null)
           const Padding(
             padding: EdgeInsets.all(32),
             child: Center(child: CircularProgressIndicator()),
           )
+        else if (_mapView)
+          SizedBox(
+            height: 440,
+            child: ChurchMap(
+              churches: results,
+              me: _nearMe ? near : null,
+              onTap: _openChurch,
+            ),
+          )
         else if (results.isEmpty)
           _EmptyResults(guestMode: widget.guestMode)
-        else ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              tr(
-                context,
-                results.length == 1
-                    ? '1 church found'
-                    : '${results.length} churches found',
-                'Makanisa ${results.length} yamepatikana',
-              ),
-              style: TextStyle(color: c.muted, fontSize: 13),
-            ),
-          ),
+        else
           for (final church in results)
             ChurchCard(
               church: church,
-              distanceKm:
-                  _nearMe ? distanceKm(_sampleLat, _sampleLng, church) : null,
+              denomination: _denominationOf(church),
+              distanceKm: near == null
+                  ? null
+                  : kmBetween(near, LatLng(church.latitude, church.longitude)),
               onTap: () => _openChurch(church),
             ),
-        ],
         const SizedBox(height: 8),
         if (!widget.guestMode)
           _NotListedCard(
@@ -413,9 +538,13 @@ class _ChurchSheet extends StatefulWidget {
     required this.church,
     required this.guestMode,
     required this.onAction,
+    this.denomination,
   });
 
   final Church church;
+
+  /// Shown in the shared app, where churches of many denominations mix.
+  final String? denomination;
   final bool guestMode;
   final Future<void> Function() onAction;
 
@@ -463,6 +592,7 @@ class _ChurchSheetState extends State<_ChurchSheet> {
             row(
                 Icons.account_tree_outlined,
                 [
+                  if (widget.denomination != null) widget.denomination!,
                   church.unitName,
                   if (church.parentName != null)
                     tr(context, 'Branch of ${church.parentName}',

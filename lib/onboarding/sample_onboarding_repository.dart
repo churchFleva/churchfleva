@@ -88,6 +88,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
   static const _churches = [
     Church(
       id: 'c-boko',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-dsm',
       unitName: 'Dar es Salaam',
@@ -107,6 +108,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-kinondoni',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-dsm',
       unitName: 'Dar es Salaam',
@@ -125,6 +127,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-mbezi',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-dsm',
       unitName: 'Dar es Salaam',
@@ -144,6 +147,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-temeke',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-dsm',
       unitName: 'Dar es Salaam',
@@ -163,6 +167,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-kibaha',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-pwani',
       unitName: 'Pwani',
@@ -181,6 +186,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-morogoro',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-morogoro',
       unitName: 'Morogoro',
@@ -200,6 +206,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-dodoma',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-dodoma',
       unitName: 'Dodoma',
@@ -218,6 +225,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-arusha',
+      countryCode: 'TZ',
       domainId: 'klpt',
       unitId: 'klpt-arusha',
       unitName: 'Arusha',
@@ -236,6 +244,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-tag-mwenge',
+      countryCode: 'TZ',
       domainId: 'tag',
       unitId: 'tag-dsm',
       unitName: 'Dar es Salaam',
@@ -254,6 +263,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     ),
     Church(
       id: 'c-tag-mbeya',
+      countryCode: 'TZ',
       domainId: 'tag',
       unitId: 'tag-mbeya',
       unitName: 'Mbeya',
@@ -350,6 +360,7 @@ class SampleOnboardingRepository implements OnboardingRepository {
     String? unitId,
     double? nearLatitude,
     double? nearLongitude,
+    double? radiusKm,
     bool guestOnly = false,
   }) async {
     await Future<void>.delayed(_delay);
@@ -363,6 +374,10 @@ class SampleOnboardingRepository implements OnboardingRepository {
           c.city.toLowerCase().contains(q) ||
           c.code.toLowerCase().contains(q);
     }).toList();
+    if (nearLatitude != null && nearLongitude != null && radiusKm != null) {
+      results.removeWhere(
+          (c) => distanceKm(nearLatitude, nearLongitude, c) > radiusKm);
+    }
     if (nearLatitude != null && nearLongitude != null) {
       results.sort((a, b) => distanceKm(nearLatitude, nearLongitude, a)
           .compareTo(distanceKm(nearLatitude, nearLongitude, b)));

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
 import '/app/edition.dart';
 import '/app/router.dart';
@@ -7,7 +9,9 @@ import '../models.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
+import '../widgets/church_map.dart';
 import '../widgets/onboarding_ui.dart';
+import 'location_picker_screen.dart';
 
 /// Register a church that is not listed, as its Senior Pastor or on the
 /// pastor's behalf. Only the essentials are asked here; address, services,
@@ -111,7 +115,8 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
         _Step.details => _name.text.trim().isNotEmpty &&
             _draft.domainId != null &&
             _draft.unitId != null &&
-            (!_draft.isBranch || _parent.text.trim().isNotEmpty),
+            (!_draft.isBranch || _parent.text.trim().isNotEmpty) &&
+            _draft.hasPin,
         _Step.pastor => _pFirst.text.trim().isNotEmpty &&
             _pSurname.text.trim().isNotEmpty &&
             _pPhone.text.trim().length >= 9 &&
@@ -341,6 +346,23 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
           ],
         ],
       ),
+      FieldCard(
+        icon: Icons.place_outlined,
+        title: tr(context, 'Location', 'Mahali'),
+        subtitle: tr(
+          context,
+          'Search the area, then put the pin on the church building.',
+          'Tafuta eneo, kisha weka alama juu ya jengo la kanisa.',
+        ),
+        children: [
+          ChurchPinCard(
+            draft: _draft,
+            onPick: () async {
+              if (await pickChurchPin(context, _draft)) setState(() {});
+            },
+          ),
+        ],
+      ),
     ];
   }
 
@@ -402,6 +424,11 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
     final unit = _units.where((u) => u.id == _draft.unitId).firstOrNull;
     final rows = <(String, String)>[
       (tr(context, 'Church', 'Kanisa'), _draft.name),
+      if (_draft.hasPin)
+        (
+          tr(context, 'Location', 'Mahali'),
+          [_draft.address, _draft.city].where((s) => s.isNotEmpty).join(', ')
+        ),
       if (!_dedicated)
         (tr(context, 'Denomination', 'Dhehebu'), domain?.shortName ?? ''),
       if (domain != null)
@@ -554,4 +581,112 @@ class _RoleCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows a church's pin on a small map, with a button to set or move it.
+class ChurchPinCard extends StatelessWidget {
+  const ChurchPinCard({super.key, required this.draft, required this.onPick});
+
+  final ChurchDraft draft;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final pin = draft.hasPin ? LatLng(draft.latitude!, draft.longitude!) : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pin != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              height: 150,
+              child: IgnorePointer(
+                child: FlutterMap(
+                  key: ValueKey(pin),
+                  options: MapOptions(initialCenter: pin, initialZoom: 16),
+                  children: [
+                    ...baseMapLayers(),
+                    MarkerLayer(markers: [
+                      Marker(
+                        point: pin,
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.topCenter,
+                        child:
+                            Icon(Icons.location_on, size: 40, color: c.danger),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (pin != null && draft.address.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.location_on_outlined, size: 18, color: c.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  [draft.address, draft.city]
+                      .where((s) => s.isNotEmpty)
+                      .join(', '),
+                  style: TextStyle(color: c.text, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: onPick,
+          icon: Icon(pin == null
+              ? Icons.add_location_alt_outlined
+              : Icons.edit_location_alt_outlined),
+          label: Text(pin == null
+              ? tr(context, 'Set the church location *',
+                  'Weka mahali pa kanisa *')
+              : tr(context, 'Change location', 'Badilisha mahali')),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            foregroundColor: c.primary,
+            side: BorderSide(color: c.primary.withValues(alpha: 0.5)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Opens the Bolt-style picker (search, then pin) at the church's current
+/// pin, or near the user, and fills the draft's location and address.
+Future<bool> pickChurchPin(BuildContext context, ChurchDraft draft) async {
+  var start = const LatLng(-6.79, 39.21);
+  var zoom = 12.0;
+  if (draft.hasPin) {
+    start = LatLng(draft.latitude!, draft.longitude!);
+    zoom = 17;
+  }
+  final picked = await LocationPickerScreen.pick(
+    context,
+    start: start,
+    startZoom: zoom,
+  );
+  if (picked == null) return false;
+  draft
+    ..latitude = picked.point.latitude
+    ..longitude = picked.point.longitude
+    ..address = picked.addressLine
+    ..area = picked.area ?? ''
+    ..city = picked.city ?? picked.area ?? ''
+    ..region = picked.region ?? ''
+    ..countryCode = picked.countryCode;
+  return true;
 }

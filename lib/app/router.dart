@@ -12,7 +12,6 @@ import '/onboarding/screens/church_setup_screen.dart';
 import '/onboarding/screens/create_church_screen.dart';
 import '/onboarding/screens/find_church_screen.dart';
 import '/onboarding/screens/flow_preview_screen.dart';
-import '/onboarding/screens/guest_domain_screen.dart';
 import '/onboarding/screens/record_check_screen.dart';
 import '/onboarding/screens/status_screens.dart';
 import '/routes/routes.dart';
@@ -100,8 +99,9 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const ChurchSetupScreen()),
       route(OnbRoutes.churchStatus, OnbRoutes.churchStatusPath,
           () => const ChurchStatusScreen()),
+      // Guests go straight to the church list; denomination is a filter.
       route(OnbRoutes.guestDomain, OnbRoutes.guestDomainPath,
-          () => const GuestDomainScreen()),
+          () => const FindChurchScreen(guestMode: true)),
       route(OnbRoutes.guestChurch, OnbRoutes.guestChurchPath,
           () => const FindChurchScreen(guestMode: true)),
       route(OnbRoutes.guestHome, OnbRoutes.guestHomePath,

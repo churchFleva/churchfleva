@@ -158,11 +158,13 @@ class AppColors extends ThemeExtension<AppColors> {
   }
 }
 
-/// Builds the app's [ThemeData] and remembers the user's light/dark choice.
+/// Builds the app's [ThemeData] and remembers the user's light/dark and
+/// language choices. With no saved theme the app follows the phone.
 abstract final class AppTheme {
   // Storage key kept from the previous release so existing installs keep
   // their saved preference.
   static const _themeModeKey = '__theme_mode__';
+  static const _languageKey = 'app_language';
 
   static SharedPreferences? _prefs;
 
@@ -177,6 +179,12 @@ abstract final class AppTheme {
             ? ThemeMode.dark
             : ThemeMode.light;
   }
+
+  /// 'en' or 'sw', or null before the user has chosen.
+  static String? get savedLanguage => _prefs?.getString(_languageKey);
+
+  static Future<void> saveLanguage(String languageCode) async =>
+      _prefs?.setString(_languageKey, languageCode);
 
   static Future<void> saveThemeMode(ThemeMode mode) async {
     final prefs = _prefs;

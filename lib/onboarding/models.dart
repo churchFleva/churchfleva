@@ -88,6 +88,7 @@ class Church {
     required this.seniorPastor,
     required this.memberCount,
     required this.serviceTimes,
+    required this.countryCode,
     this.parentName,
     this.phone,
     this.isVerified = true,
@@ -111,6 +112,10 @@ class Church {
   final String address;
   final double latitude;
   final double longitude;
+
+  /// ISO country code. Location is the pin ([latitude], [longitude]);
+  /// [unitId] is the church's place in its denomination's structure.
+  final String countryCode;
   final String seniorPastor;
   final int memberCount;
   final List<String> serviceTimes;
@@ -228,6 +233,19 @@ class ChurchDraft {
   String phone;
   String email;
   List<String> serviceTimes;
+
+  // Where the church is: a map pin, with the address read from it
+  // (lib/onboarding/place_search.dart). [address] and [city] above are
+  // filled from the pin and stay editable.
+  double? latitude;
+  double? longitude;
+
+  /// Neighbourhood or district, e.g. "Kinondoni".
+  String area = '';
+  String region = '';
+  String? countryCode;
+
+  bool get hasPin => latitude != null && longitude != null;
 
   // Only when creating on behalf of the Senior Pastor.
   String pastorFirstName;
