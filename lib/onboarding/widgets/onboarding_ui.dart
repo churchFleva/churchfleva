@@ -79,6 +79,8 @@ class OnboardingScaffold extends StatelessWidget {
     this.icon,
     this.step,
     this.steps,
+    this.subStep,
+    this.subSteps,
     this.onBack,
     this.children = const [],
     this.bottom,
@@ -90,6 +92,11 @@ class OnboardingScaffold extends StatelessWidget {
   final IconData? icon;
   final int? step;
   final int? steps;
+
+  /// Screens inside the current step, e.g. Tell us about you is 3 screens;
+  /// the current segment of the bar fills as they're completed.
+  final int? subStep;
+  final int? subSteps;
   final VoidCallback? onBack;
   final List<Widget> children;
   final Widget? bottom;
@@ -120,7 +127,15 @@ class OnboardingScaffold extends StatelessWidget {
                         const SizedBox(width: 48, height: 48),
                       const SizedBox(width: 4),
                       if (step != null && steps != null)
-                        Expanded(child: _StepBar(step: step!, steps: steps!))
+                        Expanded(
+                          child: _StepBar(
+                            step: step!,
+                            steps: steps!,
+                            fill: subStep == null || subSteps == null
+                                ? 1
+                                : subStep! / subSteps!,
+                          ),
+                        )
                       else
                         const Spacer(),
                       if (headerTrailing != null) ...[
@@ -132,7 +147,7 @@ class OnboardingScaffold extends StatelessWidget {
                 ),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
                     children: [
                       if (icon != null) ...[
                         Align(
@@ -153,9 +168,10 @@ class OnboardingScaffold extends StatelessWidget {
                         title,
                         style: TextStyle(
                           color: c.text,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
                           height: 1.15,
+                          letterSpacing: -0.5,
                         ),
                       ),
                       if (subtitle != null) ...[
@@ -165,23 +181,18 @@ class OnboardingScaffold extends StatelessWidget {
                           style: TextStyle(
                             color: c.muted,
                             fontSize: 15,
-                            height: 1.4,
+                            height: 1.45,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 28),
                       ...children,
                     ],
                   ),
                 ),
                 if (bottom != null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    decoration: BoxDecoration(
-                      color: c.bg,
-                      border: Border(top: BorderSide(color: c.line)),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                     child: bottom,
                   ),
               ],
@@ -194,10 +205,13 @@ class OnboardingScaffold extends StatelessWidget {
 }
 
 class _StepBar extends StatelessWidget {
-  const _StepBar({required this.step, required this.steps});
+  const _StepBar({required this.step, required this.steps, this.fill = 1});
 
   final int step;
   final int steps;
+
+  /// How much of the current step's segment is filled (0-1).
+  final double fill;
 
   @override
   Widget build(BuildContext context) {
@@ -208,16 +222,31 @@ class _StepBar extends StatelessWidget {
         children: [
           for (var i = 1; i <= steps; i++) ...[
             Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                height: 5,
-                decoration: BoxDecoration(
-                  color: i <= step ? c.primary : c.line,
-                  borderRadius: BorderRadius.circular(99),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: SizedBox(
+                  height: 4,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: ColoredBox(color: c.line)),
+                      AnimatedFractionallySizedBox(
+                        duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.centerLeft,
+                        heightFactor: 1,
+                        widthFactor: i < step
+                            ? 1
+                            : i == step
+                                ? fill.clamp(0.0, 1.0)
+                                : 0,
+                        child: ColoredBox(color: c.primary),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            if (i < steps) const SizedBox(width: 6),
+            if (i < steps) const SizedBox(width: 4),
           ],
         ],
       ),
@@ -246,7 +275,7 @@ class PrimaryButton extends StatelessWidget {
     final c = OnbColors.of(context);
     return SizedBox(
       width: double.infinity,
-      height: 52,
+      height: 54,
       child: FilledButton(
         onPressed: loading ? null : onPressed,
         style: FilledButton.styleFrom(
@@ -254,9 +283,10 @@ class PrimaryButton extends StatelessWidget {
           foregroundColor: c.onPrimary,
           disabledBackgroundColor: c.line,
           disabledForegroundColor: c.muted,
+          elevation: 0,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         child: loading
             ? const SizedBox(
@@ -299,15 +329,15 @@ class SecondaryButton extends StatelessWidget {
     final c = OnbColors.of(context);
     return SizedBox(
       width: double.infinity,
-      height: 50,
+      height: 54,
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           foregroundColor: c.text,
-          side: BorderSide(color: c.line, width: 1.4),
+          side: BorderSide(color: c.line),
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -324,7 +354,7 @@ class SecondaryButton extends StatelessWidget {
   }
 }
 
-/// A titled card that groups related fields.
+/// A titled group of related fields: a heading and the fields, no box.
 class FieldCard extends StatelessWidget {
   const FieldCard({
     super.key,
@@ -337,6 +367,8 @@ class FieldCard extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+
+  /// Kept for callers; not drawn, to keep screens calm.
   final IconData? icon;
   final Widget? trailing;
   final List<Widget> children;
@@ -344,23 +376,13 @@ class FieldCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.line),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              if (icon != null) ...[
-                Icon(icon, color: c.primary, size: 20),
-                const SizedBox(width: 10),
-              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,16 +391,16 @@ class FieldCard extends StatelessWidget {
                       title,
                       style: TextStyle(
                         color: c.text,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         fontSize: 15,
                       ),
                     ),
                     if (subtitle != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 2),
+                        padding: const EdgeInsets.only(top: 3),
                         child: Text(
                           subtitle!,
-                          style: TextStyle(color: c.muted, fontSize: 12.5),
+                          style: TextStyle(color: c.muted, fontSize: 13.5),
                         ),
                       ),
                   ],
@@ -387,7 +409,7 @@ class FieldCard extends StatelessWidget {
               if (trailing != null) trailing!,
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           ...children,
         ],
       ),
@@ -440,7 +462,7 @@ class OnbTextField extends StatelessWidget {
         maxLength: maxLength,
         textCapitalization: textCapitalization,
         textInputAction: textInputAction,
-        style: TextStyle(color: c.text, fontSize: 15.5),
+        style: TextStyle(color: c.text, fontSize: 16),
         decoration: InputDecoration(
           labelText: required ? '$label *' : label,
           hintText: hint,
@@ -449,12 +471,12 @@ class OnbTextField extends StatelessWidget {
           prefixIcon:
               prefixIcon == null ? null : Icon(prefixIcon, color: c.muted),
           filled: true,
-          fillColor: c.bg,
+          fillColor: c.surface,
           labelStyle: TextStyle(color: c.muted),
           hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.7)),
           border: border(c.line),
           enabledBorder: border(c.line),
-          focusedBorder: border(c.primary, 1.8),
+          focusedBorder: border(c.primary, 1.6),
           errorBorder: border(c.danger),
           focusedErrorBorder: border(c.danger, 1.8),
           contentPadding:
@@ -484,8 +506,8 @@ class ChoiceChips<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 10,
+      runSpacing: 10,
       children: [
         for (final option in options)
           _Chip(
@@ -523,9 +545,9 @@ class _Chip extends StatelessWidget {
         borderRadius: BorderRadius.circular(99),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
-            color: selected ? c.primary : c.bg,
+            color: selected ? c.primary : c.surface,
             borderRadius: BorderRadius.circular(99),
             border: Border.all(color: selected ? c.primary : c.line),
           ),
@@ -540,7 +562,8 @@ class _Chip extends StatelessWidget {
                 label,
                 style: TextStyle(
                   color: selected ? Colors.white : c.text,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 14.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ],
@@ -623,32 +646,20 @@ class PrivacySelector extends StatelessWidget {
     return InkWell(
       onTap: () => _open(context),
       borderRadius: BorderRadius.circular(99),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: c.surfaceAlt,
-          borderRadius: BorderRadius.circular(99),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              value == PrivacyLevel.private
-                  ? Icons.lock_rounded
-                  : Icons.visibility_rounded,
-              size: 15,
-              color: c.primary,
-            ),
-            const SizedBox(width: 6),
             Text(
               privacyLabel(context, value),
               style: TextStyle(
                 color: c.primary,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
               ),
             ),
-            Icon(Icons.expand_more_rounded, size: 18, color: c.primary),
+            Icon(Icons.expand_more_rounded, size: 20, color: c.primary),
           ],
         ),
       ),

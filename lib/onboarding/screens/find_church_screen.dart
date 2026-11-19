@@ -246,6 +246,53 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
     );
   }
 
+  Widget _denominationDropdown(OnbColors c) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: _domain == null ? c.line : c.primary),
+    );
+    return DropdownButtonFormField<String?>(
+      // Rebuilt when the selection changes so the field shows it.
+      key: ValueKey(_domain?.id),
+      initialValue: _domain?.id,
+      isExpanded: true,
+      dropdownColor: c.surface,
+      borderRadius: BorderRadius.circular(14),
+      style: TextStyle(color: c.text, fontSize: 15),
+      icon: Icon(Icons.expand_more_rounded, color: c.muted),
+      decoration: InputDecoration(
+        prefixIcon: Icon(Icons.church_outlined, color: c.muted),
+        filled: true,
+        fillColor: c.surface,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: border,
+      ),
+      items: [
+        DropdownMenuItem<String?>(
+          value: null,
+          child: Text(tr(context, 'All denominations', 'Madhehebu yote')),
+        ),
+        for (final d in _domains)
+          DropdownMenuItem<String?>(
+            value: d.id,
+            child: Text(
+              d.name == d.shortName ? d.name : '${d.shortName} · ${d.name}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (id) {
+        setState(() {
+          _domain = _domains.where((d) => d.id == id).firstOrNull;
+        });
+        _search();
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
@@ -300,6 +347,11 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
             ),
           ),
         ),
+        // Denomination is just another filter, shared app only.
+        if (!_dedicated && _domains.length > 1) ...[
+          const SizedBox(height: 10),
+          _denominationDropdown(c),
+        ],
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -320,32 +372,6 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
                 busy: _locating,
                 onTap: _toggleNearMe,
               ),
-              // Denomination is just another filter, shared app only.
-              if (!_dedicated && _domains.length > 1) ...[
-                Container(
-                  width: 1,
-                  height: 24,
-                  margin: const EdgeInsets.only(right: 8),
-                  color: c.line,
-                ),
-                _chip(
-                  label: tr(context, 'All', 'Yote'),
-                  selected: _domain == null,
-                  onTap: () {
-                    setState(() => _domain = null);
-                    _search();
-                  },
-                ),
-                for (final d in _domains)
-                  _chip(
-                    label: d.shortName,
-                    selected: _domain?.id == d.id,
-                    onTap: () {
-                      setState(() => _domain = d);
-                      _search();
-                    },
-                  ),
-              ],
             ],
           ),
         ),

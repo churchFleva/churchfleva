@@ -11,8 +11,9 @@ import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
 import '../widgets/onboarding_ui.dart';
 
-/// Step 1 for a new member: official names and gender (required); date of
-/// birth and photo (optional). See docs/onboarding.md, Scenario 2.
+/// Step 1 for a new member, one subject per screen: official names, then
+/// gender and birthday (or age group), then an optional photo.
+/// See docs/onboarding.md, Scenario 2.
 class BasicProfileScreen extends StatefulWidget {
   const BasicProfileScreen({super.key});
 
@@ -21,11 +22,15 @@ class BasicProfileScreen extends StatefulWidget {
 }
 
 class _BasicProfileScreenState extends State<BasicProfileScreen> {
+  static const _pageCount = 3;
+
   final _session = OnboardingSession.instance;
   final _first = TextEditingController();
   final _middle = TextEditingController();
   final _surname = TextEditingController();
 
+  int _page = 0;
+  bool _forward = true;
   Gender? _gender;
   DateTime? _dob;
   PrivacyLevel _dobPrivacy = PrivacyLevel.private;
@@ -63,11 +68,41 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
     super.dispose();
   }
 
-  bool get _valid =>
-      _first.text.trim().isNotEmpty &&
-      _surname.text.trim().isNotEmpty &&
-      _gender != null &&
-      (_dob != null || _ageGroup != null);
+  bool get _namesValid =>
+      _first.text.trim().isNotEmpty && _surname.text.trim().isNotEmpty;
+
+  bool get _aboutValid =>
+      _gender != null && (_dob != null || _ageGroup != null);
+
+  bool get _canContinue => switch (_page) {
+        0 => _namesValid,
+        1 => _aboutValid,
+        _ => true,
+      };
+
+  void _goTo(int page) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _forward = page > _page;
+      _page = page;
+    });
+  }
+
+  void _back() {
+    if (_busy) return;
+    if (_page > 0) {
+      _goTo(_page - 1);
+    } else {
+      context.safePop();
+    }
+  }
+
+  void _next() {
+    // A quick double tap runs this twice before the next screen is built;
+    // check the screen the user is on now, so a required one isn't skipped.
+    if (!_canContinue || _busy) return;
+    _page < _pageCount - 1 ? _goTo(_page + 1) : _continue();
+  }
 
   Future<void> _pickPhoto() async {
     final file = await ImagePicker().pickImage(
@@ -131,142 +166,293 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = OnbColors.of(context);
-    return OnboardingScaffold(
-      step: 1,
-      steps: 3,
-      onBack: () => context.safePop(),
-      title: tr(context, 'Tell us about you', 'Tuambie kuhusu wewe'),
-      subtitle: tr(
-        context,
-        'Use your official names, as your church knows them.',
-        'Tumia majina yako rasmi, kama kanisa lako linavyoyajua.',
-      ),
-      bottom: PrimaryButton(
-        label: tr(context, 'Continue', 'Endelea'),
-        icon: Icons.arrow_forward_rounded,
-        loading: _busy,
-        onPressed: _valid ? _continue : null,
-      ),
-      children: [
-        Center(child: _PhotoPicker(bytes: _photo, onTap: _pickPhoto)),
-        const SizedBox(height: 6),
-        Center(
-          child: Text(
-            tr(context, 'Photo (optional)', 'Picha (si lazima)'),
-            style: TextStyle(color: c.muted, fontSize: 13),
-          ),
-        ),
-        const SizedBox(height: 18),
-        FieldCard(
-          icon: Icons.badge_outlined,
-          title: tr(context, 'Official names', 'Majina rasmi'),
-          subtitle: tr(
+    final (title, subtitle) = switch (_page) {
+      0 => (
+          tr(context, "What's your name?", 'Jina lako ni nani?'),
+          tr(
             context,
-            'As on your ID or church records',
-            'Kama kwenye kitambulisho au kumbukumbu za kanisa',
+            'Use your official names, as on your ID or church records.',
+            'Tumia majina yako rasmi, kama kwenye kitambulisho au kumbukumbu '
+                'za kanisa.',
           ),
-          children: [
-            OnbTextField(
-              controller: _first,
-              label: tr(context, 'First name', 'Jina la kwanza'),
-              required: true,
-              textCapitalization: TextCapitalization.words,
-              onChanged: (_) => setState(() {}),
-            ),
-            OnbTextField(
-              controller: _middle,
-              label: tr(context, 'Middle name', 'Jina la kati'),
-              textCapitalization: TextCapitalization.words,
-            ),
-            OnbTextField(
-              controller: _surname,
-              label: tr(context, 'Surname', 'Jina la ukoo'),
-              required: true,
-              textCapitalization: TextCapitalization.words,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() {}),
-            ),
-          ],
         ),
-        FieldCard(
-          icon: Icons.wc_rounded,
-          title: '${tr(context, 'Gender', 'Jinsia')} *',
-          children: [
-            ChoiceChips<Gender>(
-              options: Gender.values,
-              selected: _gender,
-              labelOf: (g) => genderLabel(context, g),
-              onSelected: (g) => setState(() => _gender = g),
-            ),
-          ],
+      1 => (
+          tr(context, 'A little about you', 'Kidogo kukuhusu'),
+          tr(
+            context,
+            'Your date of birth is optional, and you choose who sees it.',
+            'Tarehe ya kuzaliwa si lazima, na unachagua nani anaiona.',
+          ),
         ),
-        FieldCard(
-          icon: Icons.cake_outlined,
-          title: tr(context, 'Date of birth', 'Tarehe ya kuzaliwa'),
-          subtitle: tr(context, 'Optional', 'Si lazima'),
-          trailing: _skipDob
-              ? null
-              : PrivacySelector(
-                  value: _dobPrivacy,
-                  onChanged: (v) => setState(() => _dobPrivacy = v),
-                ),
+      _ => (
+          tr(context, 'Add a photo', 'Ongeza picha'),
+          tr(
+            context,
+            'Helps your church family recognise you. You can add it later.',
+            'Husaidia familia ya kanisa kukutambua. Unaweza kuiongeza baadaye.',
+          ),
+        ),
+    };
+    final lastPage = _page == _pageCount - 1;
+    final noPhoto = _photo == null;
+
+    return PopScope(
+      canPop: _page == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: OnboardingScaffold(
+        step: 1,
+        steps: 3,
+        subStep: _page + 1,
+        subSteps: _pageCount,
+        onBack: _back,
+        title: title,
+        subtitle: subtitle,
+        // Optional photo: a quiet skip on the left, the main button on the
+        // right where the thumb rests.
+        bottom: Row(
           children: [
-            if (!_skipDob) ...[
-              _DateButton(
-                label: _dob == null
-                    ? tr(context, 'Choose date', 'Chagua tarehe')
-                    : formatDate(context, _dob!),
-                hasValue: _dob != null,
-                onTap: _pickDob,
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => setState(() {
-                    _skipDob = true;
-                    _dob = null;
-                  }),
-                  child: Text(
-                    tr(
-                      context,
-                      "I'd rather not say, choose an age group",
-                      'Sipendi kusema, nichague kundi la umri',
+            if (lastPage && noPhoto) ...[
+              Expanded(
+                child: SizedBox(
+                  height: 54,
+                  child: TextButton(
+                    onPressed: _busy ? null : _continue,
+                    style: TextButton.styleFrom(
+                      foregroundColor: OnbColors.of(context).muted,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
+                    child: Text(tr(context, 'Skip for now', 'Ruka kwa sasa')),
                   ),
                 ),
               ),
-            ] else ...[
-              Text(
-                '${tr(context, 'Age group', 'Kundi la umri')} *',
-                style: TextStyle(color: c.text, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              ChoiceChips<AgeGroup>(
-                options: AgeGroup.values,
-                selected: _ageGroup,
-                labelOf: (g) => ageGroupLabel(context, g),
-                onSelected: (g) => setState(() => _ageGroup = g),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => setState(() {
-                    _skipDob = false;
-                    _ageGroup = null;
-                  }),
-                  child: Text(
-                    tr(context, 'Enter date of birth instead',
-                        'Weka tarehe ya kuzaliwa badala yake'),
-                  ),
-                ),
-              ),
+              const SizedBox(width: 12),
             ],
+            Expanded(
+              flex: 2,
+              child: PrimaryButton(
+                label: lastPage && noPhoto
+                    ? tr(context, 'Choose a photo', 'Chagua picha')
+                    : tr(context, 'Continue', 'Endelea'),
+                loading: _busy,
+                onPressed: !_canContinue
+                    ? null
+                    : lastPage && noPhoto
+                        ? _pickPhoto
+                        : _next,
+              ),
+            ),
           ],
+        ),
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween(
+                  begin: Offset(_forward ? 0.04 : -0.04, 0),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: child,
+              ),
+            ),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, if (current != null) current],
+            ),
+            child: SizedBox(
+              key: ValueKey(_page),
+              width: double.infinity,
+              child: switch (_page) {
+                0 => _namesPage(),
+                1 => _aboutPage(),
+                _ => _photoPage(),
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _namesPage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OnbTextField(
+          controller: _first,
+          label: tr(context, 'First name', 'Jina la kwanza'),
+          required: true,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 4),
+        OnbTextField(
+          controller: _middle,
+          label: tr(context, 'Middle name', 'Jina la kati'),
+          textCapitalization: TextCapitalization.words,
+        ),
+        const SizedBox(height: 4),
+        OnbTextField(
+          controller: _surname,
+          label: tr(context, 'Surname', 'Jina la ukoo'),
+          required: true,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
         ),
       ],
+    );
+  }
+
+  Widget _aboutPage() {
+    final c = OnbColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Heading('${tr(context, 'Gender', 'Jinsia')} *'),
+        const SizedBox(height: 12),
+        ChoiceChips<Gender>(
+          options: Gender.values,
+          selected: _gender,
+          labelOf: (g) => genderLabel(context, g),
+          onSelected: (g) => setState(() => _gender = g),
+        ),
+        const SizedBox(height: 36),
+        if (!_skipDob) ...[
+          _Heading(tr(context, 'Date of birth', 'Tarehe ya kuzaliwa')),
+          const SizedBox(height: 12),
+          _DateButton(
+            label: _dob == null
+                ? tr(context, 'Choose date', 'Chagua tarehe')
+                : formatDate(context, _dob!),
+            hasValue: _dob != null,
+            onTap: _pickDob,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(Icons.visibility_outlined, size: 17, color: c.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr(context, 'Who can see it', 'Nani anaweza kuiona'),
+                  style: TextStyle(color: c.muted, fontSize: 14),
+                ),
+              ),
+              PrivacySelector(
+                value: _dobPrivacy,
+                onChanged: (v) => setState(() => _dobPrivacy = v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _LinkButton(
+            label: tr(
+              context,
+              "I'd rather choose an age group",
+              'Ningependa kuchagua kundi la umri',
+            ),
+            onTap: () => setState(() {
+              _skipDob = true;
+              _dob = null;
+            }),
+          ),
+        ] else ...[
+          _Heading('${tr(context, 'Age group', 'Kundi la umri')} *'),
+          const SizedBox(height: 12),
+          ChoiceChips<AgeGroup>(
+            options: AgeGroup.values,
+            selected: _ageGroup,
+            labelOf: (g) => ageGroupLabel(context, g),
+            onSelected: (g) => setState(() => _ageGroup = g),
+          ),
+          const SizedBox(height: 10),
+          _LinkButton(
+            label: tr(context, 'Enter my date of birth instead',
+                'Weka tarehe yangu ya kuzaliwa badala yake'),
+            onTap: () => setState(() {
+              _skipDob = false;
+              _ageGroup = null;
+            }),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _photoPage() {
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        _PhotoPicker(bytes: _photo, onTap: _pickPhoto),
+        const SizedBox(height: 18),
+        Text(
+          [_first.text.trim(), _middle.text.trim(), _surname.text.trim()]
+              .where((s) => s.isNotEmpty)
+              .join(' '),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: OnbColors.of(context).text,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (_photo != null) ...[
+          const SizedBox(height: 8),
+          _LinkButton(
+            label: tr(context, 'Change photo', 'Badilisha picha'),
+            onTap: _pickPhoto,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: OnbColors.of(context).text,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+class _LinkButton extends StatelessWidget {
+  const _LinkButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: OnbColors.of(context).primary,
+        padding: EdgeInsets.zero,
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+      ),
+      child: Text(label),
     );
   }
 }
@@ -289,30 +475,28 @@ class _PhotoPicker extends StatelessWidget {
         child: Stack(
           children: [
             CircleAvatar(
-              radius: 46,
-              backgroundColor: c.surfaceAlt,
+              radius: 72,
+              backgroundColor: c.primary.withValues(alpha: 0.08),
               backgroundImage: bytes == null
                   ? null
                   : MemoryImage(Uint8List.fromList(bytes!)),
               child: bytes == null
-                  ? Icon(Icons.person_rounded, size: 46, color: c.muted)
+                  ? Icon(Icons.person_outline_rounded,
+                      size: 64, color: c.primary.withValues(alpha: 0.55))
                   : null,
             ),
             Positioned(
-              right: 0,
-              bottom: 0,
+              right: 4,
+              bottom: 4,
               child: Container(
-                padding: const EdgeInsets.all(7),
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: c.primary,
+                  color: c.text,
                   shape: BoxShape.circle,
                   border: Border.all(color: c.bg, width: 3),
                 ),
-                child: const Icon(
-                  Icons.photo_camera_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
+                child: Icon(Icons.photo_camera_rounded, size: 18, color: c.bg),
               ),
             ),
           ],
@@ -336,32 +520,34 @@ class _DateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: BoxDecoration(
-          color: c.bg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: c.line, width: 1.2),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.calendar_today_rounded, size: 18, color: c.muted),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: hasValue ? c.text : c.muted,
-                  fontSize: 15.5,
-                  fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
+    return Material(
+      color: c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: c.line, width: 1.2),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+          child: Row(
+            children: [
+              Icon(Icons.calendar_today_outlined, size: 19, color: c.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: hasValue ? c.text : c.muted,
+                    fontSize: 16,
+                    fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
               ),
-            ),
-            Icon(Icons.expand_more_rounded, color: c.muted),
-          ],
+              Icon(Icons.expand_more_rounded, color: c.muted),
+            ],
+          ),
         ),
       ),
     );
