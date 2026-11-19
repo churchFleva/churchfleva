@@ -356,6 +356,7 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       serviceTimes: _strings(r['service_times']),
       parentName: r['parent_name'] as String?,
       phone: r['phone'] as String?,
+      photoUrl: r['photo_url'] as String?,
       isVerified: r['is_verified'] == true,
       allowGuest: r['allow_guest'] == true,
       cells: options(r['cells']),
@@ -372,10 +373,8 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       surname: p['surname'] as String? ?? '',
       gender: p['gender'] == 'female' ? Gender.female : Gender.male,
       dateOfBirth: dob,
-      dateOfBirthPrivacy: PrivacyLevel.values.firstWhere(
-        (l) => l.name == p['date_of_birth_privacy'],
-        orElse: () => PrivacyLevel.private,
-      ),
+      dateOfBirthPrivacy:
+          PrivacyLevel.fromCode(p['date_of_birth_privacy'] as String?),
       ageGroup:
           AgeGroup.values.where((a) => a.name == p['age_group']).firstOrNull,
     );
@@ -395,7 +394,7 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       'surname': p.surname.trim(),
       'gender': p.gender.name,
       'date_of_birth': p.dateOfBirth == null ? null : _date(p.dateOfBirth!),
-      'date_of_birth_privacy': p.dateOfBirthPrivacy.name,
+      'date_of_birth_privacy': p.dateOfBirthPrivacy.code,
       'age_group': p.ageGroup?.name,
       'avatar_url': avatarUrl,
     };

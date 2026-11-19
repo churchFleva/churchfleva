@@ -32,22 +32,26 @@ creates the record, with no manual step.
 The member sets each field in Settings → Privacy. **RLS enforces it on the
 server.** The API never returns a field the requester is not allowed to see.
 
+Five levels, from most open to most closed. The app shows them in this order,
+in one "Who can see this?" sheet used by every field.
+
 | Level | Who can see it |
 | --- | --- |
 | `public` | Everyone, including guests |
 | `members` | Verified members of the same church |
-| `leaders` | Church admins and leaders (pastoral care) |
+| `leaders` | The Senior Pastor, pastors, church admins and approved leaders |
+| `senior_pastor` | Only the Senior Pastor of the member's church |
 | `private` | Only the member |
 
-The 12 controlled fields are `phone`, `email`, `date_of_birth`, `address`,
+The 13 controlled fields are the 12 below plus `anniversary`. The 12 are `phone`, `email`, `date_of_birth`, `address`,
 `occupation`, `marital_status`, `social_links`, `education`, `employment`,
-`spiritual_gifts`, `skills_hobbies` and `family`.
+`spiritual_gifts`, `skills_hobbies`, `family` and `anniversary`.
 
 ```sql
 profile_privacy_settings (
   profile_id       uuid     FK → profiles,
   field_id         smallint FK → privacy_fields,   -- 'phone','email',...
-  privacy_level_id smallint FK → privacy_levels,   -- 'public','members','leaders','private'
+  privacy_level_id smallint FK → privacy_levels,   -- 'public','members','leaders','senior_pastor','private'
   PRIMARY KEY (profile_id, field_id)
 )
 -- No row for a field → default 'members'.
@@ -56,6 +60,7 @@ profile_privacy_settings (
 --   level = 'public'                   → visible to all
 --   level = 'members'                  → same-church verified member
 --   level = 'leaders'                  → church_admin / dept_leader role
+--   level = 'senior_pastor'            → the church's Senior Pastor only
 --   level = 'private'                  → not visible
 ```
 

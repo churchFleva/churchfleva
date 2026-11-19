@@ -257,7 +257,7 @@ class MembershipStatusScreen extends StatelessWidget {
             );
           case RequestStatus.approved:
             return StatusView(
-              icon: Icons.celebration_rounded,
+              icon: Icons.check_circle_outline_rounded,
               color: c.accent,
               title: tr(context, 'Welcome to the $name family!',
                   'Karibu katika familia ya $name!'),

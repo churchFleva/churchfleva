@@ -575,7 +575,152 @@ class _Chip extends StatelessWidget {
   }
 }
 
-/// "Visible to: Only me" pill that opens the four privacy levels.
+IconData privacyIcon(PrivacyLevel level) => switch (level) {
+      PrivacyLevel.public => Icons.public_rounded,
+      PrivacyLevel.members => Icons.groups_rounded,
+      PrivacyLevel.leaders => Icons.shield_outlined,
+      PrivacyLevel.seniorPastor => Icons.person_outline_rounded,
+      PrivacyLevel.private => Icons.lock_outline_rounded,
+    };
+
+/// The one "Who can see this?" sheet, used by every profile field. Levels
+/// run from most open to most closed. Returns null when dismissed.
+Future<PrivacyLevel?> showPrivacySheet(
+  BuildContext context, {
+  required PrivacyLevel value,
+}) {
+  final c = OnbColors.of(context);
+  return showModalBottomSheet<PrivacyLevel>(
+    context: context,
+    backgroundColor: c.surface,
+    showDragHandle: true,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                tr(ctx, 'Who can see this?', 'Nani anaweza kuona hii?'),
+                style: TextStyle(
+                  color: c.text,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                tr(ctx, 'From everyone down to only you.',
+                    'Kuanzia kila mtu hadi wewe peke yako.'),
+                style: TextStyle(color: c.muted, fontSize: 14),
+              ),
+            ),
+            const SizedBox(height: 14),
+            for (final level in PrivacyLevel.values)
+              _PrivacyOption(
+                level: level,
+                selected: level == value,
+                onTap: () => Navigator.of(ctx).pop(level),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _PrivacyOption extends StatelessWidget {
+  const _PrivacyOption({
+    required this.level,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PrivacyLevel level;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: selected
+            ? c.primary.withValues(alpha: c.isDark ? 0.18 : 0.08)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: selected ? c.primary : c.surfaceAlt,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    privacyIcon(level),
+                    size: 20,
+                    color: selected ? c.onPrimary : c.muted,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        privacyLabel(context, level),
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        privacyHint(context, level),
+                        style: TextStyle(
+                          color: c.muted,
+                          fontSize: 13,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedOpacity(
+                  duration: const Duration(milliseconds: 150),
+                  opacity: selected ? 1 : 0,
+                  child: Icon(Icons.check_rounded, color: c.primary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Who can see this · Only me" row under a field; opens [showPrivacySheet].
 class PrivacySelector extends StatelessWidget {
   const PrivacySelector({
     super.key,
@@ -586,78 +731,38 @@ class PrivacySelector extends StatelessWidget {
   final PrivacyLevel value;
   final ValueChanged<PrivacyLevel> onChanged;
 
-  Future<void> _open(BuildContext context) async {
-    final c = OnbColors.of(context);
-    final picked = await showModalBottomSheet<PrivacyLevel>(
-      context: context,
-      backgroundColor: c.surface,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr(ctx, 'Who can see this?', 'Nani anaweza kuona hii?'),
-                style: TextStyle(
-                  color: c.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final level in PrivacyLevel.values)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  onTap: () => Navigator.of(ctx).pop(level),
-                  leading: Icon(
-                    level == value
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    color: level == value ? c.primary : c.muted,
-                  ),
-                  title: Text(
-                    privacyLabel(ctx, level),
-                    style: TextStyle(
-                      color: c.text,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  subtitle: Text(
-                    privacyHint(ctx, level),
-                    style: TextStyle(color: c.muted),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked != null) onChanged(picked);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
     return InkWell(
-      onTap: () => _open(context),
-      borderRadius: BorderRadius.circular(99),
+      onTap: () async {
+        final picked = await showPrivacySheet(context, value: value);
+        if (picked != null) onChanged(picked);
+      },
+      borderRadius: BorderRadius.circular(10),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              privacyLabel(context, value),
-              style: TextStyle(
-                color: c.primary,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
+            Icon(Icons.visibility_outlined, size: 17, color: c.muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                tr(context, 'Who can see this', 'Nani anaweza kuona'),
+                style: TextStyle(color: c.muted, fontSize: 14),
+              ),
+            ),
+            Icon(privacyIcon(value), size: 16, color: c.primary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                privacyLabel(context, value),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.primary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
             ),
             Icon(Icons.expand_more_rounded, size: 20, color: c.primary),
@@ -886,7 +991,60 @@ class VerifiedBadge extends StatelessWidget {
   }
 }
 
-/// A church in search results.
+/// A church's photo, or its initials when it has none (or it fails to load).
+class ChurchAvatar extends StatelessWidget {
+  const ChurchAvatar({super.key, required this.church, this.size = 52});
+
+  final Church church;
+  final double size;
+
+  /// "KLPT Mbezi Beach Branch" gives "MB": the denomination's acronym is
+  /// skipped so churches don't all start with the same letter.
+  static String initials(String name) {
+    final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final named = words.where((w) => w.length < 2 || w != w.toUpperCase());
+    final pick = (named.isEmpty ? words : named).take(2);
+    return pick.map((w) => w[0].toUpperCase()).join();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final fallback = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      color: c.primary.withValues(alpha: c.isDark ? 0.22 : 0.10),
+      child: Text(
+        initials(church.name),
+        style: TextStyle(
+          color: c.primary,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.32,
+        ),
+      ),
+    );
+    final url = church.photoUrl;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.28),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: url == null || url.isEmpty
+            ? fallback
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => fallback,
+                loadingBuilder: (_, child, progress) =>
+                    progress == null ? child : fallback,
+              ),
+      ),
+    );
+  }
+}
+
+/// A church in search results: a flat row, no card.
 class ChurchCard extends StatelessWidget {
   const ChurchCard({
     super.key,
@@ -894,6 +1052,7 @@ class ChurchCard extends StatelessWidget {
     required this.onTap,
     this.distanceKm,
     this.denomination,
+    this.showDivider = true,
   });
 
   final Church church;
@@ -902,105 +1061,96 @@ class ChurchCard extends StatelessWidget {
 
   /// Shown in the shared app, where churches of many denominations mix.
   final String? denomination;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
-    final initials = church.name
-        .split(' ')
-        .where((w) => w.isNotEmpty && w != 'KLPT' && w != 'TAG')
-        .take(2)
-        .map((w) => w[0])
-        .join();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.line),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: c.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    initials,
+    final statusColor = church.isVerified ? c.accent : c.warn;
+    final place = [
+      church.city,
+      if (distanceKm != null)
+        '${distanceKm!.toStringAsFixed(distanceKm! < 10 ? 1 : 0)} km',
+    ].where((s) => s.isNotEmpty).join(' · ');
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: showDivider
+              ? Border(bottom: BorderSide(color: c.line))
+              : null,
+        ),
+        child: Row(
+          children: [
+            ChurchAvatar(church: church),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    church.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: c.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
+                      color: c.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15.5,
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  if (place.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      place,
+                      style: TextStyle(color: c.muted, fontSize: 13.5),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Row(
                     children: [
-                      Text(
-                        church.name,
-                        style: TextStyle(
-                          color: c.text,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                      if (denomination != null) ...[
+                        Text(
+                          denomination!,
+                          style: TextStyle(
+                            color: c.primary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
+                        Text('  ·  ',
+                            style: TextStyle(color: c.muted, fontSize: 12.5)),
+                      ],
+                      Icon(
+                        church.isVerified
+                            ? Icons.verified_rounded
+                            : Icons.hourglass_top_rounded,
+                        size: 14,
+                        color: statusColor,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        [
-                          church.city,
-                          if (distanceKm != null)
-                            '${distanceKm!.toStringAsFixed(distanceKm! < 10 ? 1 : 0)} km',
-                        ].join(' · '),
-                        style: TextStyle(color: c.muted, fontSize: 13),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          if (denomination != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                denomination!,
-                                style: TextStyle(
-                                  color: c.primary,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          VerifiedBadge(verified: church.isVerified),
-                        ],
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          church.isVerified
+                              ? tr(context, 'Verified', 'Imethibitishwa')
+                              : tr(context, 'Awaiting verification',
+                                  'Inasubiri uthibitisho'),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: statusColor,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: c.muted),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right_rounded, color: c.muted),
+          ],
         ),
       ),
     );

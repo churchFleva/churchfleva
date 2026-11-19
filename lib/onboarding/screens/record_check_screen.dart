@@ -8,6 +8,7 @@ import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
+import '../widgets/date_wheel_picker.dart';
 import '../widgets/onboarding_ui.dart';
 
 /// "Is this you?": records with no login whose names match what the person
@@ -347,11 +348,12 @@ class _ClaimSheetState extends State<_ClaimSheet> {
 
   Future<void> _pickDob() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dob ?? DateTime(now.year - 25),
-      firstDate: DateTime(now.year - 110),
-      lastDate: now,
+    final picked = await showDateWheelPicker(
+      context,
+      title: tr(context, 'Your date of birth', 'Tarehe yako ya kuzaliwa'),
+      initial: _dob,
+      first: DateTime(now.year - 110),
+      last: now,
     );
     if (picked != null) setState(() => _dob = picked);
   }

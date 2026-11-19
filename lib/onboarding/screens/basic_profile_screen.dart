@@ -10,6 +10,7 @@ import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
+import '../widgets/date_wheel_picker.dart';
 import '../widgets/onboarding_ui.dart';
 
 /// Step 1 for a new member, one subject per screen: official names, then
@@ -118,12 +119,13 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
 
   Future<void> _pickDob() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dob ?? DateTime(now.year - 25),
-      firstDate: DateTime(now.year - 110),
-      lastDate: now,
-      helpText: tr(context, 'Date of birth', 'Tarehe ya kuzaliwa'),
+    final picked = await showDateWheelPicker(
+      context,
+      title: tr(context, 'Date of birth', 'Tarehe ya kuzaliwa'),
+      initial: _dob,
+      first: DateTime(now.year - 110),
+      last: now,
+      showAge: true,
     );
     if (picked != null) {
       setState(() {
@@ -323,7 +325,6 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
   }
 
   Widget _aboutPage() {
-    final c = OnbColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -347,21 +348,9 @@ class _BasicProfileScreenState extends State<BasicProfileScreen> {
             onTap: _pickDob,
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.visibility_outlined, size: 17, color: c.muted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  tr(context, 'Who can see it', 'Nani anaweza kuiona'),
-                  style: TextStyle(color: c.muted, fontSize: 14),
-                ),
-              ),
-              PrivacySelector(
-                value: _dobPrivacy,
-                onChanged: (v) => setState(() => _dobPrivacy = v),
-              ),
-            ],
+          PrivacySelector(
+            value: _dobPrivacy,
+            onChanged: (v) => setState(() => _dobPrivacy = v),
           ),
           const SizedBox(height: 4),
           _LinkButton(

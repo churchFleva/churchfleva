@@ -91,7 +91,7 @@ class _CompleteProfileRouteState extends State<CompleteProfileRoute> {
                   AgeGroup.elder => 'senior',
                   null => null,
                 },
-                initialDobPrivacy: profile?.dateOfBirthPrivacy.name,
+                initialDobPrivacy: profile?.dateOfBirthPrivacy.code,
                 initialPhotoBytes: profile?.photoBytes == null
                     ? null
                     : Uint8List.fromList(profile!.photoBytes!),

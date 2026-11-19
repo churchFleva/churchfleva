@@ -44,14 +44,23 @@ dev_dependencies:
   flutter_launcher_icons: ^0.13.1
   flutter_native_splash: ^2.4.1
 
+# Regenerate with: dart run flutter_launcher_icons
+# Sources in assets/icon/ come from the logo (assets/images/app_launcher_icon.jpeg).
 flutter_launcher_icons:
   android: 'launcher_icon'
   ios: true
+  remove_alpha_ios: true
+  image_path: 'assets/icon/app_icon.png'
+  # Android 8+: the logo sits inside the launcher's safe zone on brand teal.
+  adaptive_icon_background: '#094859'
+  adaptive_icon_foreground: 'assets/icon/app_icon_foreground.png'
+  # Android 13+ themed icons.
+  adaptive_icon_monochrome: 'assets/icon/app_icon_monochrome.png'
   web:
     generate: true
-  image_path: 'assets/images/app_launcher_icon.jpeg'
-  adaptive_icon_background: '#094859'
-  adaptive_icon_foreground: 'assets/images/adaptive_foreground_icon.jpeg'
+    image_path: 'assets/icon/app_icon.png'
+    background_color: '#094859'
+    theme_color: '#094859'
 
 flutter:
   uses-material-design: true

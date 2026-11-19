@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '/app/config.dart';
-import '/app/theme.dart';
 import '/auth/auth_user.dart';
 import '/onboarding/onboarding_routes.dart';
 import '/onboarding/screens/basic_profile_screen.dart';
@@ -20,8 +18,7 @@ export 'package:go_router/go_router.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
-/// Drives router refreshes: the signed-in user and whether the launch
-/// splash image is still showing.
+/// Drives router refreshes when the signed-in user changes.
 class AppStateNotifier extends ChangeNotifier {
   AppStateNotifier._();
 
@@ -29,9 +26,9 @@ class AppStateNotifier extends ChangeNotifier {
   static AppStateNotifier get instance => _instance ??= AppStateNotifier._();
 
   AuthUser? user;
-  bool showSplashImage = true;
 
-  bool get loading => user == null || showSplashImage;
+  /// True until the saved sign-in has been restored (usually at once).
+  bool get loading => user == null;
   bool get loggedIn => user?.loggedIn ?? false;
 
   void update(AuthUser newUser) {
@@ -42,10 +39,6 @@ class AppStateNotifier extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  void stopShowingSplashImage() {
-    showSplashImage = false;
-    notifyListeners();
-  }
 }
 
 GoRouter createRouter(AppStateNotifier appState) {
@@ -110,8 +103,9 @@ GoRouter createRouter(AppStateNotifier appState) {
   );
 }
 
-/// Shows the launch image until auth has been restored, and keeps the iOS
-/// status bar in step with the theme.
+/// Holds a plain backdrop (the animated splash's own colour, no logo) until
+/// auth has been restored, and keeps the iOS status bar in step with the
+/// theme.
 class _AppPage extends StatelessWidget {
   const _AppPage({required this.appState, required this.child});
 
@@ -125,10 +119,7 @@ class _AppPage extends StatelessWidget {
       listenable: appState,
       child: child,
       builder: (context, child) => appState.loading
-          ? Container(
-              color: AppColors.of(context).primary,
-              child: Image.asset(AppImages.splashLogo, fit: BoxFit.contain),
-            )
+          ? const ColoredBox(color: Color(0xFF051F2A))
           : child!,
     );
   }

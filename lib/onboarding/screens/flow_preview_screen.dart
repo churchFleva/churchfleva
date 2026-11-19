@@ -72,7 +72,7 @@ class FlowPreviewScreen extends StatelessWidget {
             () => startWithChurch(OnbRoutes.membership, RequestStatus.pending),
           ),
           _Scenario(
-            Icons.celebration_rounded,
+            Icons.check_circle_outline_rounded,
             'Approved: welcome',
             'Then Complete profile with the church\'s own cells.',
             () => startWithChurch(OnbRoutes.membership, RequestStatus.approved),

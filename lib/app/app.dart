@@ -30,22 +30,16 @@ class ChurchFlevaAppState extends State<ChurchFlevaApp> {
   late final AppStateNotifier _appState = AppStateNotifier.instance;
   late final GoRouter _router = createRouter(_appState);
   StreamSubscription<AuthUser>? _authSubscription;
-  Timer? _splashTimer;
 
   @override
   void initState() {
     super.initState();
     _authSubscription = authUserStream().listen(_appState.update);
-    _splashTimer = Timer(
-      const Duration(milliseconds: 1000),
-      _appState.stopShowingSplashImage,
-    );
   }
 
   @override
   void dispose() {
     _authSubscription?.cancel();
-    _splashTimer?.cancel();
     super.dispose();
   }
 
