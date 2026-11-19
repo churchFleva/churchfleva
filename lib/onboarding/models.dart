@@ -3,9 +3,32 @@
 // They mirror the Supabase schema closely enough that a Supabase-backed
 // OnboardingRepository can map rows onto them without the screens changing.
 
-/// Who can see a personal field. Matches `privacy_levels` and
-/// docs/profiles-and-privacy.md.
-enum PrivacyLevel { private, leaders, members, public }
+/// Who can see a personal field, from most open to most closed. [code]
+/// matches `privacy_levels.code`; see docs/profiles-and-privacy.md.
+enum PrivacyLevel {
+  /// Anyone, guests included.
+  public('public'),
+
+  /// Verified members of the person's local church.
+  members('members'),
+
+  /// The Senior Pastor, pastors, church admins and approved leaders.
+  leaders('leaders'),
+
+  /// The Senior Pastor of the person's church, nobody else.
+  seniorPastor('senior_pastor'),
+
+  /// Nobody but the person.
+  private('private');
+
+  const PrivacyLevel(this.code);
+
+  final String code;
+
+  static PrivacyLevel fromCode(String? code,
+          {PrivacyLevel fallback = PrivacyLevel.private}) =>
+      values.where((l) => l.code == code).firstOrNull ?? fallback;
+}
 
 enum Gender { male, female }
 
@@ -100,6 +123,7 @@ class Church {
     required this.countryCode,
     this.parentName,
     this.phone,
+    this.photoUrl,
     this.isVerified = true,
     this.allowGuest = true,
     this.hasLocation = true,
@@ -133,6 +157,9 @@ class Church {
   /// The parent parish, for a branch church.
   final String? parentName;
   final String? phone;
+
+  /// The church's photo (cover image or logo); initials are shown without.
+  final String? photoUrl;
   final bool isVerified;
   final bool allowGuest;
 

@@ -458,21 +458,18 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
         else if (results.isEmpty)
           _EmptyResults(guestMode: widget.guestMode)
         else
-          for (final church in results)
+          for (final (i, church) in results.indexed)
             ChurchCard(
               church: church,
+              showDivider: i < results.length - 1,
               denomination: _denominationOf(church),
               distanceKm: near == null || !church.hasLocation
                   ? null
                   : kmBetween(near, LatLng(church.latitude, church.longitude)),
               onTap: () => _openChurch(church),
             ),
-        const SizedBox(height: 8),
-        if (!widget.guestMode)
-          _NotListedCard(
-            onTap: () => context.pushNamed(OnbRoutes.createChurch),
-          )
-        else
+        if (widget.guestMode) ...[
+          const SizedBox(height: 16),
           Text(
             tr(
               context,
@@ -483,7 +480,14 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
             ),
             style: TextStyle(color: c.muted, fontSize: 13, height: 1.4),
           ),
+        ],
       ],
+      // Always in view, under the list: adding a missing church.
+      bottom: widget.guestMode
+          ? null
+          : _NotListedCard(
+              onTap: () => context.pushNamed(OnbRoutes.createChurch),
+            ),
     );
   }
 }
@@ -536,7 +540,7 @@ class _NotListedCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: c.accent.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(16),
@@ -619,16 +623,29 @@ class _ChurchSheetState extends State<_ChurchSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              church.name,
-              style: TextStyle(
-                color: c.text,
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-              ),
+            Row(
+              children: [
+                ChurchAvatar(church: church, size: 60),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        church.name,
+                        style: TextStyle(
+                          color: c.text,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      VerifiedBadge(verified: church.isVerified),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            VerifiedBadge(verified: church.isVerified),
             const SizedBox(height: 12),
             row(Icons.place_outlined, '${church.address}, ${church.city}'),
             row(

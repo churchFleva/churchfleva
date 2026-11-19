@@ -338,6 +338,16 @@ schema before it could not support Scenarios 4 to 6:
 | Guest upgrade | Use Supabase anonymous sign-in for guests and upgrade the same auth user on sign-up. (Not done yet: guests browse with the public key.) |
 | Most tables had no row level security, so the public key could read and change them | RLS on every table. Reference data and churches are readable by anyone; people read only their own rows; every write goes through the functions below. |
 
+Then `supabase/migrations/20261120090000_profile_privacy_home_photo.sql`:
+
+| Change | Why |
+| --- | --- |
+| Privacy level `senior_pastor` (id 5) | Separates "Senior Pastor only" from "Leaders"; see docs/profiles-and-privacy.md |
+| `users.home_latitude`, `home_longitude`, `home_area`, `home_region` | "Where you live" is picked on the map like a church's location, not typed |
+| `user_contact_methods` (phone or email, in order) | More than one phone number or email; the login's own stay on `users` |
+| `fn_church_json` returns `photo_url` | Church lists show the church's photo (cover image, else logo), or initials |
+| `save_my_profile` saves the home pin and `contact_methods` | Otherwise unchanged |
+
 ## Backend functions
 
 The app never writes onboarding tables directly. It calls these database

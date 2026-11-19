@@ -14,32 +14,38 @@ bool isSwahili(BuildContext context) =>
 
 String privacyLabel(BuildContext context, PrivacyLevel level) =>
     switch (level) {
-      PrivacyLevel.private => tr(context, 'Only me', 'Mimi tu'),
-      PrivacyLevel.leaders =>
-        tr(context, 'Pastor and leaders', 'Mchungaji na viongozi'),
+      PrivacyLevel.public => tr(context, 'Everyone', 'Kila mtu'),
       PrivacyLevel.members =>
         tr(context, 'Church members', 'Washirika wa kanisa'),
-      PrivacyLevel.public => tr(context, 'Everyone', 'Kila mtu'),
+      PrivacyLevel.leaders => tr(context, 'Leaders', 'Viongozi'),
+      PrivacyLevel.seniorPastor =>
+        tr(context, 'Senior Pastor only', 'Mchungaji Kiongozi tu'),
+      PrivacyLevel.private => tr(context, 'Only me', 'Mimi tu'),
     };
 
 String privacyHint(BuildContext context, PrivacyLevel level) => switch (level) {
-      PrivacyLevel.private =>
-        tr(context, 'Nobody else can see it', 'Hakuna mwingine anayeona'),
-      PrivacyLevel.leaders => tr(
-          context,
-          'The Senior Pastor, church admins and leaders',
-          'Mchungaji Kiongozi, wasimamizi na viongozi wa kanisa',
-        ),
-      PrivacyLevel.members => tr(
-          context,
-          'Verified members of your local church',
-          'Washirika waliothibitishwa wa kanisa lako',
-        ),
       PrivacyLevel.public => tr(
           context,
           'Anyone, including guests',
           'Yeyote, pamoja na wageni',
         ),
+      PrivacyLevel.members => tr(
+          context,
+          'Verified members of your church',
+          'Washirika waliothibitishwa wa kanisa lako',
+        ),
+      PrivacyLevel.leaders => tr(
+          context,
+          'The Senior Pastor, pastors and church leaders',
+          'Mchungaji Kiongozi, wachungaji na viongozi wa kanisa',
+        ),
+      PrivacyLevel.seniorPastor => tr(
+          context,
+          'Only the Senior Pastor of your church',
+          'Mchungaji Kiongozi wa kanisa lako pekee',
+        ),
+      PrivacyLevel.private =>
+        tr(context, 'Nobody else can see it', 'Hakuna mwingine anayeona'),
     };
 
 String genderLabel(BuildContext context, Gender gender) => switch (gender) {

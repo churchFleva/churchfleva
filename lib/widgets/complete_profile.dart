@@ -12,6 +12,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+
+import '/onboarding/widgets/church_map.dart' show baseMapLayers;
+import '/onboarding/models.dart' show PrivacyLevel;
+import '/onboarding/screens/location_picker_screen.dart';
+import '/onboarding/widgets/date_wheel_picker.dart';
+import '/onboarding/widgets/onboarding_ui.dart' show PrivacySelector;
+
 // ─── Design tokens (bold refresh) ─────────────────────────────────────────────
 // Deeper teal core + vivid emerald accent + warm amber highlight for an
 // energetic, modern church-community feel.
@@ -194,7 +203,7 @@ const _primary = _p;
 const _primaryBright = _pMid;
 const _primarySoft = _pPale;
 const _accent = _s;
-const _accentBright = _sMid;
+
 const _accentSoft = _sPale;
 const _gold = Color(0xFFF5A524);
 const _goldSoft = Color(0xFFFFF4E0);
@@ -207,45 +216,6 @@ const _warning = _amber;
 const _warningSoft = _amberBg;
 const _danger = _red;
 const _dangerSoft = _redBg;
-
-// ─── Privacy levels (single source of truth) ─────────────────────────────────
-const _kPrivacyLevels = [
-  _PrivacyLevel(
-    'public',
-    'Everyone',
-    'Any profile viewer',
-    Icons.public_rounded,
-  ),
-  _PrivacyLevel(
-    'members',
-    'Members',
-    'Verified church members',
-    Icons.groups_rounded,
-  ),
-  _PrivacyLevel(
-    'leaders',
-    'Leaders',
-    'Pastors & approved leaders',
-    Icons.admin_panel_settings_rounded,
-  ),
-  _PrivacyLevel(
-    'senior_pastor',
-    'Sr. Pastor',
-    'Senior pastor only',
-    Icons.church_rounded,
-  ),
-  _PrivacyLevel(
-    'private',
-    'Only me',
-    'Hidden from everyone',
-    Icons.lock_rounded,
-  ),
-];
-
-_PrivacyLevel _levelFor(String id) => _kPrivacyLevels.firstWhere(
-      (l) => l.id == id,
-      orElse: () => _kPrivacyLevels[1],
-    );
 
 // ─── Localization (English + Swahili) ─────────────────────────────────────────
 // Lightweight, dependency-free i18n. Detects the active locale from the widget
@@ -331,7 +301,7 @@ class _L10n {
     'photo_updated': 'Profile photo updated',
     'photo_pending': 'Photo selected — will upload when saving.',
     'save_failed': 'Could not save profile. Please try again.',
-    'complete_celebrate': 'You\'re all set! 🎉',
+    'complete_celebrate': "You're all set",
     'complete_celebrate_sub':
         'Your profile is complete. Welcome to the community.',
     'continue_to_app': 'Continue to app',
@@ -369,7 +339,7 @@ class _L10n {
     'photo_updated': 'Picha ya wasifu imebadilishwa',
     'photo_pending': 'Picha imechaguliwa — itapakiwa wakati wa kuhifadhi.',
     'save_failed': 'Imeshindwa kuhifadhi wasifu. Tafadhali jaribu tena.',
-    'complete_celebrate': 'Umemaliza! 🎉',
+    'complete_celebrate': 'Umemaliza',
     'complete_celebrate_sub': 'Wasifu wako umekamilika. Karibu kwenye jumuiya.',
     'continue_to_app': 'Endelea kwenye programu',
     '%_complete': '% imekamilika',
@@ -552,7 +522,13 @@ class _CompleteProfileState extends State<CompleteProfile>
   final _bioCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  // More numbers and addresses besides the main ones (user_contact_methods).
+  final List<TextEditingController> _extraPhones = [];
+  final List<TextEditingController> _extraEmails = [];
   final _addressCtrl = TextEditingController();
+  // Where the member lives: the pin from the map picker (optional).
+  double? _homeLat, _homeLng;
+  String _homeArea = '', _homeCity = '', _homeRegion = '';
   final _occupationCtrl = TextEditingController();
   final _employerCtrl = TextEditingController();
   final _institutionCtrl = TextEditingController();
@@ -620,6 +596,9 @@ class _CompleteProfileState extends State<CompleteProfile>
   // through the normal profile rules; there is no whole-profile visibility switch here.
   final Map<String, String> _privacyByField = {
     'date_of_birth': 'private',
+    'address': 'leaders',
+    'phone': 'members',
+    'email': 'members',
     'marital_status': 'members',
     'anniversary': 'members',
     'employment_status': 'members',
@@ -836,8 +815,7 @@ class _CompleteProfileState extends State<CompleteProfile>
         _Page(
           3,
           _s('Hobbies and interests', 'Mapendeleo'),
-          _s('What you enjoy outside church.',
-              'Unachokipenda nje ya kanisa.'),
+          _s('What you enjoy outside church.', 'Unachokipenda nje ya kanisa.'),
           () => _chipsPage(_hobbyOptions, _hobbyIds, _customHobbyCtrl,
               _s('Add a hobby', 'Ongeza pendeleo'), _customHobbies),
           optional: true,
@@ -846,8 +824,10 @@ class _CompleteProfileState extends State<CompleteProfile>
           4,
           _s('Education', 'Elimu'),
           _s(
-            'Add each qualification. We mark your highest.',
-            'Ongeza kila sifa ya elimu. Tunaweka alama kwenye ya juu zaidi.',
+            'Add each school, college or course you have done. Add as many '
+                'as you like.',
+            'Ongeza kila shule, chuo au kozi uliyosoma. Ongeza kadiri '
+                'unavyotaka.',
           ),
           _educationPage,
           optional: true,
@@ -856,8 +836,10 @@ class _CompleteProfileState extends State<CompleteProfile>
           4,
           _s('Work', 'Kazi'),
           _s(
-            'Helps your church connect with you and care for you.',
-            'Husaidia kanisa kukuunganisha na kukuhudumia.',
+            'Your work situation and the jobs you do. You can add more '
+                'than one.',
+            'Hali yako ya kazi na kazi unazofanya. Unaweza kuongeza zaidi ya '
+                'moja.',
           ),
           _workPage,
           optional: true,
@@ -1070,6 +1052,9 @@ class _CompleteProfileState extends State<CompleteProfile>
     _slideCtrl.dispose();
     _progressCtrl.dispose();
     _pulseCtrl.dispose();
+    for (final c in [..._extraPhones, ..._extraEmails]) {
+      c.dispose();
+    }
     for (final c in [
       _firstNameCtrl,
       _middleNameCtrl,
@@ -1167,8 +1152,8 @@ class _CompleteProfileState extends State<CompleteProfile>
   void _hydrateBasics() {
     _genderId ??= widget.initialGenderId;
     _dob ??= widget.initialDateOfBirth;
-    _ageGroupId ??= widget.initialAgeGroupId ??
-        (_dob == null ? null : _ageGroupFor(_dob!));
+    _ageGroupId ??=
+        widget.initialAgeGroupId ?? (_dob == null ? null : _ageGroupFor(_dob!));
     if (widget.initialDobPrivacy != null) {
       _privacyByField['date_of_birth'] = widget.initialDobPrivacy!;
     }
@@ -1312,7 +1297,14 @@ class _CompleteProfileState extends State<CompleteProfile>
       'bio': _bioCtrl.text,
       'email': _emailCtrl.text,
       'phone': _phoneCtrl.text,
+      'extraPhones': [for (final c in _extraPhones) c.text],
+      'extraEmails': [for (final c in _extraEmails) c.text],
       'address': _addressCtrl.text,
+      'homeLat': _homeLat,
+      'homeLng': _homeLng,
+      'homeArea': _homeArea,
+      'homeCity': _homeCity,
+      'homeRegion': _homeRegion,
       'occupation': _occupationCtrl.text,
       'institution': _institutionCtrl.text,
       'fieldOfStudy': _fieldOfStudyCtrl.text,
@@ -1375,7 +1367,27 @@ class _CompleteProfileState extends State<CompleteProfile>
       _bioCtrl.text = s(d['bio']);
       _emailCtrl.text = s(d['email']);
       _phoneCtrl.text = s(d['phone']);
+      void restore(List<TextEditingController> into, Object? from) {
+        for (final c in into) {
+          c.dispose();
+        }
+        into
+          ..clear()
+          ..addAll([
+            for (final v in (from is List ? from : const []))
+              TextEditingController(text: v.toString())
+                ..addListener(_markDirty),
+          ]);
+      }
+
+      restore(_extraPhones, d['extraPhones']);
+      restore(_extraEmails, d['extraEmails']);
       _addressCtrl.text = s(d['address']);
+      _homeLat = (d['homeLat'] as num?)?.toDouble();
+      _homeLng = (d['homeLng'] as num?)?.toDouble();
+      _homeArea = s(d['homeArea']);
+      _homeCity = s(d['homeCity']);
+      _homeRegion = s(d['homeRegion']);
       _occupationCtrl.text = s(d['occupation']);
       _institutionCtrl.text = s(d['institution']);
       _fieldOfStudyCtrl.text = s(d['fieldOfStudy']);
@@ -1476,7 +1488,20 @@ class _CompleteProfileState extends State<CompleteProfile>
         'bio': _bioCtrl.text.trim(),
         'email': _emailCtrl.text.trim(),
         'phone_number': _phoneCtrl.text.trim(),
+        'contact_methods': [
+          for (final c in _extraPhones)
+            if (c.text.trim().isNotEmpty)
+              {'kind': 'phone', 'value': c.text.trim()},
+          for (final c in _extraEmails)
+            if (c.text.trim().isNotEmpty)
+              {'kind': 'email', 'value': c.text.trim()},
+        ],
         'address': _addressCtrl.text.trim(),
+        'home_latitude': _homeLat,
+        'home_longitude': _homeLng,
+        'home_area': _homeArea,
+        'home_city': _homeCity,
+        'home_region': _homeRegion,
         'date_of_birth': _dob?.toIso8601String(),
         'age_group': _ageGroupId,
         'marriage_anniversary': _anniversary?.toIso8601String(),
@@ -1562,36 +1587,17 @@ class _CompleteProfileState extends State<CompleteProfile>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Animated celebratory badge
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.elasticOut,
-                builder: (_, v, child) =>
-                    Transform.scale(scale: v, child: child),
-                child: Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [_cfPrimary(context), _accentBright],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: _cfPrimary(context).withOpacity(0.4),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.celebration_rounded,
-                    color: Colors.white,
-                    size: 44,
-                  ),
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: _softPrimary(context),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_rounded,
+                  color: _cfPrimary(context),
+                  size: 38,
                 ),
               ),
               const SizedBox(height: 20),
@@ -1601,7 +1607,7 @@ class _CompleteProfileState extends State<CompleteProfile>
                 style: TextStyle(
                   color: _cfText(context),
                   fontSize: 22,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1837,8 +1843,20 @@ class _CompleteProfileState extends State<CompleteProfile>
             _s('Marital status', 'Hali ya ndoa'),
             label(_maritalStatusOptions, _maritalStatusId),
           ),
-          _reviewKV(_s('Phone', 'Simu'), _phoneCtrl.text.trim()),
-          _reviewKV(_s('Email', 'Barua pepe'), _emailCtrl.text.trim()),
+          _reviewKV(
+            _s('Phone', 'Simu'),
+            [_phoneCtrl, ..._extraPhones]
+                .map((c) => c.text.trim())
+                .where((t) => t.isNotEmpty)
+                .join(', '),
+          ),
+          _reviewKV(
+            _s('Email', 'Barua pepe'),
+            [_emailCtrl, ..._extraEmails]
+                .map((c) => c.text.trim())
+                .where((t) => t.isNotEmpty)
+                .join(', '),
+          ),
           _reviewKV(_s('Address', 'Anwani'), _addressCtrl.text.trim()),
           _reviewKV(_s('Social', 'Mitandao'), socials.join(', ')),
         ]),
@@ -2025,10 +2043,9 @@ class _CompleteProfileState extends State<CompleteProfile>
       lightBgOverride: widget.secondaryBackgroundColor,
     );
 
-    // Follow the system brightness so the screen feels native in both themes,
-    // matching the Home design system.
-    final platformDark =
-        MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    // Follow the app's light/dark choice (which itself follows the phone
+    // unless the user picked one), like every other screen.
+    final platformDark = Theme.of(context).brightness == Brightness.dark;
     final brightness = platformDark ? Brightness.dark : Brightness.light;
     final bg = platformDark ? brand.darkBg : brand.lightBg;
     final surface = platformDark ? brand.darkSurface : Colors.white;
@@ -2273,8 +2290,8 @@ class _CompleteProfileState extends State<CompleteProfile>
           _bioCtrl,
           _s('Short bio', 'Wasifu mfupi'),
           maxLines: 3,
-          helperText: _s('A line or two about you',
-              'Mstari mmoja au miwili kukuhusu'),
+          helperText:
+              _s('A line or two about you', 'Mstari mmoja au miwili kukuhusu'),
         ),
       ],
     );
@@ -2303,6 +2320,8 @@ class _CompleteProfileState extends State<CompleteProfile>
           onTap: () async {
             final picked = await _pickDate(
               _dob,
+              title: _s('Date of birth', 'Tarehe ya kuzaliwa'),
+              showAge: true,
               earliest: DateTime(1900),
               latest: DateTime.now(),
             );
@@ -2356,6 +2375,7 @@ class _CompleteProfileState extends State<CompleteProfile>
             onTap: () async {
               final picked = await _pickDate(
                 _anniversary,
+                title: _s('Wedding anniversary', 'Kumbukumbu ya ndoa'),
                 earliest: DateTime(1900),
                 latest: DateTime.now(),
               );
@@ -2380,31 +2400,282 @@ class _CompleteProfileState extends State<CompleteProfile>
     final hasPhone = widget.authPhoneNumber?.trim().isNotEmpty ?? false;
     final hasEmail = widget.authEmail?.trim().isNotEmpty ?? false;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _Label(label: _s('Phone numbers', 'Namba za simu')),
+        const SizedBox(height: 10),
         _field(
           _phoneCtrl,
-          _s('Phone number', 'Namba ya simu'),
+          _s('Main number', 'Namba kuu'),
           keyboardType: TextInputType.phone,
           readOnly: widget.lockAuthPhone && hasPhone,
           helperText: hasPhone ? fromLogin : null,
         ),
-        _gap,
+        ..._extraFields(
+          _extraPhones,
+          _s('Another number', 'Namba nyingine'),
+          TextInputType.phone,
+        ),
+        _addContactButton(
+          _s('Add another number', 'Ongeza namba nyingine'),
+          _extraPhones,
+        ),
+        _visibility('phone'),
+        const SizedBox(height: 28),
+        _Label(label: _s('Email addresses', 'Barua pepe')),
+        const SizedBox(height: 10),
         _field(
           _emailCtrl,
-          _s('Email address', 'Barua pepe'),
+          _s('Main email', 'Barua pepe kuu'),
           keyboardType: TextInputType.emailAddress,
           readOnly: widget.lockAuthEmail && hasEmail,
           helperText: hasEmail ? fromLogin : null,
         ),
-        _gap,
-        _field(
-          _addressCtrl,
-          _s('Where you live', 'Unapoishi'),
-          hint: _s('Street, area, town', 'Mtaa, eneo, mji'),
-          maxLines: 2,
+        ..._extraFields(
+          _extraEmails,
+          _s('Another email', 'Barua pepe nyingine'),
+          TextInputType.emailAddress,
         ),
+        _addContactButton(
+          _s('Add another email', 'Ongeza barua pepe nyingine'),
+          _extraEmails,
+        ),
+        _visibility('email'),
+        const SizedBox(height: 28),
+        _homeLocation(),
       ],
     );
+  }
+
+  // Extra numbers or addresses, each removable.
+  List<Widget> _extraFields(
+    List<TextEditingController> list,
+    String label,
+    TextInputType keyboard,
+  ) =>
+      [
+        for (final c in list) ...[
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _field(c, label, keyboardType: keyboard)),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: IconButton(
+                  tooltip: _s('Remove', 'Ondoa'),
+                  onPressed: () => setState(() {
+                    list.remove(c);
+                    c.dispose();
+                    _markDirty();
+                  }),
+                  icon: Icon(Icons.close_rounded, color: _cfMuted(context)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ];
+
+  Widget _addContactButton(String label, List<TextEditingController> list) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: TextButton.icon(
+          onPressed: list.length >= 5
+              ? null
+              : () => setState(() {
+                    list.add(TextEditingController()..addListener(_markDirty));
+                  }),
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: Text(label),
+          style: TextButton.styleFrom(
+            foregroundColor: _cfPrimary(context),
+            padding: EdgeInsets.zero,
+            textStyle:
+                const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+
+  // Where you live: optional; picked like a church's location (search the
+  // area, then put the pin), never typed free-hand.
+  Widget _homeLocation() {
+    final hasPin = _homeLat != null && _homeLng != null;
+    final place = [_homeArea, _homeCity.isNotEmpty ? _homeCity : _homeRegion]
+        .where((p) => p.isNotEmpty && p != _addressCtrl.text.trim())
+        .toSet()
+        .join(', ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _Label(label: _s('Where you live', 'Unapoishi')),
+            ),
+            Text(
+              _s('Optional', 'Si lazima'),
+              style: TextStyle(color: _cfMuted(context), fontSize: 13),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (!hasPin)
+          Material(
+            color: _cfSurface(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: _cfLine(context)),
+            ),
+            child: InkWell(
+              onTap: _pickHome,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _softPrimary(context),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.add_location_alt_outlined,
+                          size: 20, color: _cfPrimary(context)),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _s('Add where you live', 'Weka unapoishi'),
+                            style: TextStyle(
+                              color: _cfText(context),
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _s('Search your area, then place the pin.',
+                                'Tafuta eneo lako, kisha weka alama.'),
+                            style: TextStyle(
+                                color: _cfMuted(context), fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: _cfMuted(context)),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              height: 130,
+              child: IgnorePointer(
+                child: FlutterMap(
+                  key: ValueKey('$_homeLat,$_homeLng'),
+                  options: MapOptions(
+                    initialCenter: LatLng(_homeLat!, _homeLng!),
+                    initialZoom: 15,
+                  ),
+                  children: [
+                    ...baseMapLayers(),
+                    MarkerLayer(markers: [
+                      Marker(
+                        point: LatLng(_homeLat!, _homeLng!),
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.topCenter,
+                        child: Icon(Icons.location_on,
+                            size: 36, color: _cfPrimary(context)),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _addressCtrl.text.trim().isEmpty
+                          ? _s('Pinned on the map', 'Imewekwa kwenye ramani')
+                          : _addressCtrl.text.trim(),
+                      style: TextStyle(
+                        color: _cfText(context),
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (place.isNotEmpty)
+                      Text(
+                        place,
+                        style:
+                            TextStyle(color: _cfMuted(context), fontSize: 13),
+                      ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: _pickHome,
+                style:
+                    TextButton.styleFrom(foregroundColor: _cfPrimary(context)),
+                child: Text(_s('Change', 'Badilisha')),
+              ),
+              IconButton(
+                tooltip: _s('Remove', 'Ondoa'),
+                onPressed: () => setState(() {
+                  _homeLat = _homeLng = null;
+                  _homeArea = _homeCity = _homeRegion = '';
+                  _addressCtrl.clear();
+                  _markDirty();
+                }),
+                icon: Icon(Icons.close_rounded,
+                    size: 20, color: _cfMuted(context)),
+              ),
+            ],
+          ),
+          _visibility('address'),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _pickHome() async {
+    var start = const LatLng(-6.79, 39.21);
+    var zoom = 12.0;
+    if (_homeLat != null && _homeLng != null) {
+      start = LatLng(_homeLat!, _homeLng!);
+      zoom = 16;
+    }
+    final picked = await LocationPickerScreen.pick(
+      context,
+      start: start,
+      startZoom: zoom,
+      title: _s('Where you live', 'Unapoishi'),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _homeLat = picked.point.latitude;
+      _homeLng = picked.point.longitude;
+      _addressCtrl.text = picked.addressLine;
+      _homeArea = picked.area ?? '';
+      _homeCity = picked.city ?? '';
+      _homeRegion = picked.region ?? '';
+      _markDirty();
+    });
   }
 
   Widget _socialPage() {
@@ -2584,9 +2855,8 @@ class _CompleteProfileState extends State<CompleteProfile>
                         : '${_s('You', 'Wewe')}: $rel'
                             '${isHead ? ' · ${_s('Head', 'Kiongozi')}' : ''}',
                     style: TextStyle(
-                      color: rel.isEmpty
-                          ? _cfPrimary(context)
-                          : _cfMuted(context),
+                      color:
+                          rel.isEmpty ? _cfPrimary(context) : _cfMuted(context),
                       fontSize: 13.5,
                       fontWeight:
                           rel.isEmpty ? FontWeight.w600 : FontWeight.w400,
@@ -2670,8 +2940,7 @@ class _CompleteProfileState extends State<CompleteProfile>
       children: [
         _ChipSelector(
           label: '',
-          options:
-              options.map((o) => _Option(o.id, _l.tr(o.label))).toList(),
+          options: options.map((o) => _Option(o.id, _l.tr(o.label))).toList(),
           values: values,
           onToggle: (id) => setState(() {
             _toggle(values, id);
@@ -2707,38 +2976,29 @@ class _CompleteProfileState extends State<CompleteProfile>
             _markDirty();
           }),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 32),
         _jobsEditor(),
         _visibility('employment_status', also: const ['occupation']),
       ],
     );
   }
 
-  // "Who can see this" with the privacy picker, under a field.
+  // "Who can see this" under a field: the same row and sheet as onboarding.
   Widget _visibility(String key, {List<String> also = const []}) {
     return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Row(
-        children: [
-          Icon(Icons.visibility_outlined, size: 17, color: _cfMuted(context)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              _s('Who can see this', 'Nani anaweza kuona'),
-              style: TextStyle(color: _cfMuted(context), fontSize: 14),
-            ),
-          ),
-          _CompactPrivacyPicker(
-            value: _privacyByField[key] ?? 'members',
-            onChanged: (v) => setState(() {
-              _privacyByField[key] = v;
-              for (final k in also) {
-                _privacyByField[k] = v;
-              }
-              _markDirty();
-            }),
-          ),
-        ],
+      padding: const EdgeInsets.only(top: 10),
+      child: PrivacySelector(
+        value: PrivacyLevel.fromCode(
+          _privacyByField[key],
+          fallback: PrivacyLevel.members,
+        ),
+        onChanged: (level) => setState(() {
+          _privacyByField[key] = level.code;
+          for (final k in also) {
+            _privacyByField[k] = level.code;
+          }
+          _markDirty();
+        }),
       ),
     );
   }
@@ -3306,456 +3566,156 @@ class _CompleteProfileState extends State<CompleteProfile>
   // STEP 3 — Gifts
   // ──────────────────────────────────────────────────────────────────────────
   // ── Jobs editor — a member can hold multiple jobs ─────────────────────────
+  // ── Work: the jobs list; each job is added or edited in a sheet ─────────────
   Widget _jobsEditor() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 4),
-        Divider(color: _cfLine(context)),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Jobs / occupations',
-                style: TextStyle(
-                  color: _cfText(context),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            if (_jobs.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _softPrimary(context),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${_jobs.length}',
-                  style: TextStyle(
-                    color: _cfPrimary(context),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        _Label(label: _s('Your jobs', 'Kazi zako')),
         const SizedBox(height: 4),
         Text(
-          'Choose from the list first. If you cannot find it, choose Other / custom.',
-          style: TextStyle(color: _cfMuted(context), fontSize: 12, height: 1.4),
+          _s('Add every job or business you do. Mark the main one.',
+              'Ongeza kila kazi au biashara unayofanya. Chagua kuu.'),
+          style: TextStyle(color: _cfMuted(context), fontSize: 13.5),
         ),
-        const SizedBox(height: 10),
-
-        // Added jobs appear above the input.
-        ..._jobs.asMap().entries.map((e) {
-          final j = e.value;
-          final isPrimary = j['is_primary'] == true;
-          final title = (j['title'] ?? '').toString();
-          final org = (j['employer'] ?? '').toString();
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color:
-                    isPrimary ? _softPrimary(context) : _softPrimary(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isPrimary
-                      ? _cfPrimary(context).withOpacity(0.5)
-                      : _cfPrimary(context).withOpacity(0.25),
-                ),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor:
-                        isPrimary ? _cfPrimary(context) : _cfPrimary(context),
-                    child: const Icon(
-                      Icons.work_rounded,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title.isEmpty ? 'Job' : title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: _cfText(context),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            if (isPrimary) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _cfPrimary(context),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: const Text(
-                                  'Primary',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (org.isNotEmpty)
-                          Text(
-                            org,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: _cfMuted(context), fontSize: 12),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (!isPrimary)
-                    IconButton(
-                      tooltip: 'Make primary',
-                      icon: Icon(
-                        Icons.star_outline_rounded,
-                        color: _cfPrimary(context),
-                        size: 20,
-                      ),
-                      onPressed: () => setState(() {
-                        for (final job in _jobs) {
-                          job['is_primary'] = false;
-                        }
-                        j['is_primary'] = true;
-                        _markDirty();
-                      }),
-                    ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      color: _cfMuted(context),
-                      size: 20,
-                    ),
-                    onPressed: () => setState(() {
-                      final wasPrimary = _jobs[e.key]['is_primary'] == true;
-                      _jobs.removeAt(e.key);
-                      // Keep a primary if any jobs remain.
-                      if (wasPrimary && _jobs.isNotEmpty) {
-                        _jobs.first['is_primary'] = true;
-                      }
-                      _markDirty();
-                    }),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-
-        // Input row for a new job.
-        _SingleChoiceList(
-          label: 'Job / occupation',
-          options: _occupationOptions,
-          value: _occupationId,
-          icon: Icons.work_rounded,
-          onChanged: (v) => setState(() {
-            _occupationId = v;
-            if (v != 'other') {
-              _occupationCtrl.text = _labelFor(_occupationOptions, v) ?? '';
-            } else {
-              _occupationCtrl.clear();
-            }
-            _markDirty();
-          }),
-        ),
-        if (_occupationId == 'other') ...[
-          const SizedBox(height: 10),
-          _field(
-            _occupationCtrl,
-            'Custom job / occupation',
-            hint: 'e.g. Tailor, Barber, Event planner',
+        const SizedBox(height: 8),
+        for (final (i, j) in _jobs.indexed)
+          _RecordRow(
+            icon: Icons.work_outline_rounded,
+            title: (j['title'] ?? '').toString(),
+            subtitle: (j['employer'] ?? '').toString(),
+            badge: j['is_primary'] == true ? _s('Main job', 'Kazi kuu') : null,
+            onTap: () => _openJobSheet(index: i),
           ),
-        ],
-        const SizedBox(height: 10),
-        _field(
-          _employerCtrl,
-          'Employer / business (optional)',
-          hint: 'Where you work, if any',
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _addJob,
-            icon: const Icon(Icons.add_business_rounded),
-            label: Text(_jobs.isEmpty ? 'Add job' : 'Add another job'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: _cfPrimary(context),
-              side: BorderSide(color: _cfPrimary(context), width: 1.4),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
+        const SizedBox(height: 12),
+        _AddRecordButton(
+          label: _jobs.isEmpty
+              ? _s('Add a job', 'Ongeza kazi')
+              : _s('Add another job', 'Ongeza kazi nyingine'),
+          onTap: () => _openJobSheet(),
         ),
       ],
     );
   }
 
-  // ── Education editor — records only; highest level derived automatically ────
+  Future<void> _openJobSheet({int? index}) async {
+    final existing = index == null ? null : _jobs[index];
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: _cfSurface(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => _JobSheet(
+        titles: _occupationOptions
+            .where((o) => o.id != 'other')
+            .map((o) => _l.tr(o.label))
+            .toList(),
+        initial: existing,
+        canBeMain: _jobs.isNotEmpty && existing?['is_primary'] != true,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result['remove'] == true) {
+        final wasMain = _jobs[index!]['is_primary'] == true;
+        _jobs.removeAt(index);
+        if (wasMain && _jobs.isNotEmpty) _jobs.first['is_primary'] = true;
+      } else {
+        final job = {
+          'title': result['title'],
+          'employer': result['employer'],
+          'is_primary': _jobs.isEmpty ||
+              result['is_primary'] == true ||
+              existing?['is_primary'] == true,
+        };
+        if (job['is_primary'] == true) {
+          for (final other in _jobs) {
+            other['is_primary'] = false;
+          }
+        }
+        index == null ? _jobs.add(job) : _jobs[index] = job;
+      }
+      _markDirty();
+    });
+  }
+
+  // ── Education: the records list; each one is added or edited in a sheet ────
   Widget _educationEditor() {
+    final highest = _highestEducationIndex;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_educationRecords.isNotEmpty) ...[
-          _educationHighestSummary(),
-          const SizedBox(height: 10),
-        ],
-
-        // Existing records appear above the input.
-        ..._educationRecords.asMap().entries.map((e) {
-          final r = e.value;
-          final isHighest = e.key == _highestEducationIndex;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color:
-                    isHighest ? _softPrimary(context) : _softPrimary(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isHighest
-                      ? _cfPrimary(context).withOpacity(0.5)
-                      : _cfPrimary(context).withOpacity(0.25),
-                ),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor:
-                        isHighest ? _cfPrimary(context) : _cfPrimary(context),
-                    child: const Icon(
-                      Icons.school_rounded,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '${r['level_label'] ?? 'Education'}'
-                                '${r['field_of_study']?.toString().isNotEmpty == true ? ' — ${r['field_of_study']}' : ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: _cfText(context),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            if (isHighest) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _cfPrimary(context),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: const Text(
-                                  'Highest',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        Text(
-                          [
-                            r['institution'],
-                            r['in_progress'] == true
-                                ? 'In progress'
-                                : r['completion_year'],
-                          ]
-                              .where(
-                                (s) => s != null && s.toString().isNotEmpty,
-                              )
-                              .join(' · '),
-                          style:
-                              TextStyle(color: _cfMuted(context), fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_outline_rounded,
-                      color: _cfMuted(context),
-                      size: 20,
-                    ),
-                    onPressed: () => setState(() {
-                      _educationRecords.removeAt(e.key);
-                      _markDirty();
-                    }),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-
-        // New record input.
-        _SegmentedOptions(
-          label: 'Qualification level',
-          required: true,
-          options: _educationOptions,
-          value: _educationRecordLevelId,
-          onChanged: (v) => setState(() => _educationRecordLevelId = v),
-        ),
-        const SizedBox(height: 10),
-        _field(
-          _institutionCtrl,
-          'Institution (optional)',
-          hint: 'School, college or university',
-        ),
-        const SizedBox(height: 10),
-        _field(
-          _fieldOfStudyCtrl,
-          'Field of study (optional)',
-          hint: 'e.g. Theology, Business',
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _field(
-                _completionYearCtrl,
-                'Completion year',
-                hint: 'e.g. 2021',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'In progress',
-                  style: TextStyle(color: _cfMuted(context), fontSize: 11),
-                ),
-                Switch(
-                  value: _educationInProgress,
-                  activeColor: _cfPrimary(context),
-                  onChanged: (v) => setState(() => _educationInProgress = v),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _addEducationRecord,
-            icon: const Icon(Icons.add_rounded),
-            label: Text(
-              _educationRecords.isEmpty ? 'Add record' : 'Add another',
-            ),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: _cfPrimary(context),
-              side: BorderSide(color: _cfPrimary(context), width: 1.4),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
+        if (_educationRecords.isEmpty)
+          Text(
+            _s('Nothing added yet.', 'Bado hujaongeza.'),
+            style: TextStyle(color: _cfMuted(context), fontSize: 14),
           ),
+        for (final (i, r) in _educationRecords.indexed)
+          _RecordRow(
+            icon: Icons.school_outlined,
+            title: [
+              _l.tr((r['level_label'] ?? '').toString()),
+              (r['field_of_study'] ?? '').toString(),
+            ].where((p) => p.isNotEmpty).join(' · '),
+            subtitle: [
+              (r['institution'] ?? '').toString(),
+              r['in_progress'] == true
+                  ? _s('Studying now', 'Bado anasoma')
+                  : (r['completion_year'] ?? '').toString(),
+            ].where((p) => p.isNotEmpty).join(' · '),
+            badge: i == highest && _educationRecords.length > 1
+                ? _s('Highest', 'Ya juu zaidi')
+                : null,
+            onTap: () => _openEducationSheet(index: i),
+          ),
+        const SizedBox(height: 12),
+        _AddRecordButton(
+          label: _educationRecords.isEmpty
+              ? _s('Add education', 'Ongeza elimu')
+              : _s('Add another school or course',
+                  'Ongeza shule au kozi nyingine'),
+          onTap: () => _openEducationSheet(),
         ),
       ],
     );
   }
 
-  Widget _educationHighestSummary() {
-    final idx = _highestEducationIndex;
-    if (idx < 0) return const SizedBox.shrink();
-    final r = _educationRecords[idx];
-    final level = (r['level_label'] ?? 'Highest education').toString();
-    final field = (r['field_of_study'] ?? '').toString();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _softSemantic(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _gold.withOpacity(0.55)),
+  Future<void> _openEducationSheet({int? index}) async {
+    final existing = index == null ? null : _educationRecords[index];
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: _cfSurface(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.workspace_premium_rounded, color: _gold, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Highest education',
-                  style: TextStyle(
-                    color: _cfMuted(context),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  field.isEmpty ? level : '$level - $field',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _cfText(context),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
+      builder: (_) => _EducationSheet(
+        levels: [
+          for (final o in _educationOptions) _Option(o.id, _l.tr(o.label)),
         ],
+        initial: existing,
       ),
     );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result['remove'] == true) {
+        _educationRecords.removeAt(index!);
+      } else {
+        final record = {
+          ...result,
+          'level_label': _labelFor(_educationOptions, result['level']),
+          'visibility': _privacyByField['education'] ?? 'members',
+        };
+        index == null
+            ? _educationRecords.add(record)
+            : _educationRecords[index] = record;
+      }
+      _markDirty();
+    });
   }
 
   Map<String, dynamic>? _highestEducationFrom(
@@ -3873,44 +3833,44 @@ class _CompleteProfileState extends State<CompleteProfile>
 
   Widget _continueButton(bool isLast, bool canGo) {
     return SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: FilledButton(
-          onPressed: canGo
-              ? () {
-                  // A quick double tap runs this twice before the next
-                  // screen is built; recheck so a required one isn't skipped.
-                  if (!_canContinue || _saving) return;
-                  isLast ? _finish() : _goToPage(_page + 1);
-                }
-              : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: _cfPrimary(context),
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: _cfLine(context),
-            disabledForegroundColor: _cfMuted(context),
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+      width: double.infinity,
+      height: 54,
+      child: FilledButton(
+        onPressed: canGo
+            ? () {
+                // A quick double tap runs this twice before the next
+                // screen is built; recheck so a required one isn't skipped.
+                if (!_canContinue || _saving) return;
+                isLast ? _finish() : _goToPage(_page + 1);
+              }
+            : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: _cfPrimary(context),
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: _cfLine(context),
+          disabledForegroundColor: _cfMuted(context),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          child: _saving
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.4,
-                    color: Colors.white,
-                  ),
-                )
-              : Text(
-                  isLast ? _l.t('complete_profile_btn') : _l.t('continue'),
-                ),
+          textStyle: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
         ),
+        child: _saving
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: Colors.white,
+                ),
+              )
+            : Text(
+                isLast ? _l.t('complete_profile_btn') : _l.t('continue'),
+              ),
+      ),
     );
   }
 
@@ -3987,8 +3947,8 @@ class _CompleteProfileState extends State<CompleteProfile>
                     }),
                     deleteIconColor: _cfPrimary(context),
                     backgroundColor: _softPrimary(context),
-                    side: BorderSide(
-                        color: _cfPrimary(context).withOpacity(0.3)),
+                    side:
+                        BorderSide(color: _cfPrimary(context).withOpacity(0.3)),
                     labelStyle: TextStyle(
                       color: _cfPrimary(context),
                       fontWeight: FontWeight.w700,
@@ -4122,15 +4082,18 @@ class _CompleteProfileState extends State<CompleteProfile>
   // ── Date picker ─────────────────────────────────────────────────────────────
   Future<DateTime?> _pickDate(
     DateTime? current, {
+    required String title,
     required DateTime earliest,
     required DateTime latest,
+    bool showAge = false,
   }) {
-    return showDatePicker(
-      context: context,
-      initialDate:
-          current ?? DateTime(latest.year - 20, latest.month, latest.day),
-      firstDate: earliest,
-      lastDate: latest,
+    return showDateWheelPicker(
+      context,
+      title: title,
+      initial: current ?? DateTime(latest.year - 20, latest.month, latest.day),
+      first: earliest,
+      last: latest,
+      showAge: showAge,
     );
   }
 
@@ -4363,68 +4326,6 @@ class _BirthdayCountdown extends StatelessWidget {
 }
 
 // ── Privacy level picker ─────────────────────────────────────────────────────
-class _CompactPrivacyPicker extends StatelessWidget {
-  const _CompactPrivacyPicker({required this.value, required this.onChanged});
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final level = _levelFor(value);
-    return PopupMenuButton<String>(
-      initialValue: value,
-      onSelected: onChanged,
-      tooltip: 'Change visibility',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              level.label,
-              style: TextStyle(
-                color: _cfPrimary(context),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            Icon(
-              Icons.expand_more_rounded,
-              size: 20,
-              color: _cfPrimary(context),
-            ),
-          ],
-        ),
-      ),
-      itemBuilder: (_) => _kPrivacyLevels
-          .map(
-            (l) => PopupMenuItem<String>(
-              value: l.id,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l.label,
-                    style: TextStyle(
-                      color: _cfText(context),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                  Text(
-                    l.description,
-                    style: TextStyle(color: _cfMuted(context), fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          )
-          .toList(),
-    );
-  }
-}
-
 // ── Social account field ─────────────────────────────────────────────────────
 class _SocialField extends StatelessWidget {
   const _SocialField({
@@ -4617,12 +4518,6 @@ class _Option {
   final String id, label;
 }
 
-class _PrivacyLevel {
-  const _PrivacyLevel(this.id, this.label, this.description, this.icon);
-  final String id, label, description;
-  final IconData icon;
-}
-
 class _DateTile extends StatelessWidget {
   const _DateTile({
     required this.label,
@@ -4664,7 +4559,8 @@ class _DateTile extends StatelessWidget {
                   style: TextStyle(
                     color: date == null ? _cfMuted(context) : _cfText(context),
                     fontSize: 16,
-                    fontWeight: date == null ? FontWeight.w400 : FontWeight.w600,
+                    fontWeight:
+                        date == null ? FontWeight.w400 : FontWeight.w600,
                   ),
                 ),
               ),
@@ -4712,15 +4608,18 @@ class _Pill extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (check && selected) ...[
-                  const Icon(Icons.check_rounded, size: 16, color: Colors.white),
+                  const Icon(Icons.check_rounded,
+                      size: 16, color: Colors.white),
                   const SizedBox(width: 6),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? Colors.white : _cfText(context),
-                    fontSize: 14.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: selected ? Colors.white : _cfText(context),
+                      fontSize: 14.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -4948,7 +4847,10 @@ class _SingleSelectField extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    selectedLabel ?? 'Select $label',
+                    selectedLabel ??
+                        (label.isEmpty
+                            ? _ls(context, 'Choose', 'Chagua')
+                            : _ls(context, 'Choose $label', 'Chagua $label')),
                     style: TextStyle(
                       color: selectedLabel == null
                           ? _cfMuted(context)
@@ -4995,10 +4897,12 @@ class _SingleSelectField extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _SheetHandle(title: label),
+                  _SheetHandle(
+                      title:
+                          label.isEmpty ? _ls(ctx, 'Choose', 'Chagua') : label),
                   const SizedBox(height: 12),
                   _SearchBox(
-                    hint: 'Search $label',
+                    hint: _ls(ctx, 'Search', 'Tafuta'),
                     onChanged: (t) => setModal(() => query = t),
                   ),
                   const SizedBox(height: 12),
@@ -5048,6 +4952,12 @@ class _SingleSelectField extends StatelessWidget {
   }
 }
 
+String _ls(BuildContext c, String en, String sw) =>
+    _L10n(c).isSwahili ? sw : en;
+
+/// Long lists (dozens or hundreds of gifts, talents, hobbies): a search
+/// field and the chosen items on the page, everything else in a
+/// searchable sheet. Short lists stay as chips ([_ChipSelector]).
 class _MultiSelectField extends StatelessWidget {
   const _MultiSelectField({
     required this.label,
@@ -5062,202 +4972,804 @@ class _MultiSelectField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selected = options
-        .where((o) => values.contains(o.id))
-        .map((o) => o.label)
-        .toList();
+    final chosen = options.where((o) => values.contains(o.id)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Label(label: label),
-        const SizedBox(height: 8),
-        InkWell(
-          onTap: () => _showPicker(context),
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              color: _cfSurface(context),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: values.isEmpty
-                      ? _cfLine(context)
-                      : _cfPrimary(context)),
+        if (label.isNotEmpty) ...[
+          _Label(label: label),
+          const SizedBox(height: 10),
+        ],
+        Material(
+          color: _cfSurface(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: _cfLine(context)),
+          ),
+          child: InkWell(
+            onTap: () => _open(context),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+              child: Row(
+                children: [
+                  Icon(Icons.search_rounded, color: _cfMuted(context)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _ls(context, 'Search ${options.length} options',
+                          'Tafuta kati ya ${options.length}'),
+                      style: TextStyle(color: _cfMuted(context), fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.checklist_rounded,
-                  color: values.isEmpty
-                      ? _cfMuted(context)
-                      : _cfPrimary(context),
-                  size: 18,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    selected.isEmpty
-                        ? 'Select $label'
-                        : selected.take(3).join(', ') +
-                            (selected.length > 3
-                                ? ' +${selected.length - 3}'
-                                : ''),
-                    style: TextStyle(
-                      color: selected.isEmpty
-                          ? _cfMuted(context)
-                          : _cfText(context),
-                      fontWeight:
-                          selected.isEmpty ? FontWeight.w500 : FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: values.isEmpty
-                        ? _cfBg(context)
-                        : _softPrimary(context),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: values.isEmpty
-                          ? _cfLine(context)
-                          : _cfPrimary(context),
-                    ),
-                  ),
-                  child: Text(
-                    '${values.length}',
-                    style: TextStyle(
-                      color: values.isEmpty
-                          ? _cfMuted(context)
-                          : _cfPrimary(context),
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Icon(Icons.keyboard_arrow_down_rounded,
-                    color: _cfMuted(context)),
-              ],
-            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (chosen.isEmpty)
+          Text(
+            _ls(context, 'Nothing chosen yet.', 'Bado hujachagua.'),
+            style: TextStyle(color: _cfMuted(context), fontSize: 14),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final o in chosen)
+                _RemovablePill(label: o.label, onRemove: () => onToggle(o.id)),
+            ],
+          ),
+        const SizedBox(height: 6),
+        TextButton.icon(
+          onPressed: () => _open(context),
+          icon: const Icon(Icons.format_list_bulleted_rounded, size: 18),
+          label: Text(_ls(context, 'Browse all ${options.length}',
+              'Tazama zote ${options.length}')),
+          style: TextButton.styleFrom(
+            foregroundColor: _cfPrimary(context),
+            padding: EdgeInsets.zero,
+            textStyle:
+                const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
           ),
         ),
       ],
     );
   }
 
-  Future<void> _showPicker(BuildContext context) async {
-    var query = '';
-    final draft = Set<String>.from(values);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _cfSurface(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) {
-          final filtered = options
-              .where((o) => o.label.toLowerCase().contains(query.toLowerCase()))
-              .toList();
-          return SafeArea(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: 18,
-                right: 18,
-                top: 16,
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
+  Future<void> _open(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: _cfSurface(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (_) => _OptionSheet(
+          title: label.isEmpty ? _ls(context, 'Choose', 'Chagua') : label,
+          options: options,
+          selected: values,
+          onToggle: onToggle,
+        ),
+      );
+}
+
+class _RemovablePill extends StatelessWidget {
+  const _RemovablePill({required this.label, required this.onRemove});
+  final String label;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _cfPrimary(context),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onRemove,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 9, 10, 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
+              const SizedBox(width: 6),
+              Icon(Icons.close_rounded,
+                  size: 16, color: Colors.white.withOpacity(0.85)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-height searchable checklist. Changes apply as they are ticked.
+class _OptionSheet extends StatefulWidget {
+  const _OptionSheet({
+    required this.title,
+    required this.options,
+    required this.selected,
+    required this.onToggle,
+  });
+  final String title;
+  final List<_Option> options;
+  final Set<String> selected;
+  final ValueChanged<String> onToggle;
+
+  @override
+  State<_OptionSheet> createState() => _OptionSheetState();
+}
+
+class _OptionSheetState extends State<_OptionSheet> {
+  String _query = '';
+  late final Set<String> _picked = {...widget.selected};
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().toLowerCase();
+    final shown = widget.options
+        .where((o) => q.isEmpty || o.label.toLowerCase().contains(q))
+        .toList()
+      ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.88,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _SheetHandle(title: label),
-                  const SizedBox(height: 12),
+                  _SheetHandle(title: widget.title),
+                  const SizedBox(height: 4),
+                  Text(
+                    _picked.isEmpty
+                        ? _ls(context, 'Tick all that apply.',
+                            'Chagua vyote vinavyokuhusu.')
+                        : _ls(context, '${_picked.length} chosen',
+                            'Umechagua ${_picked.length}'),
+                    style: TextStyle(color: _cfMuted(context), fontSize: 14),
+                  ),
+                  const SizedBox(height: 14),
                   _SearchBox(
-                    hint: 'Search $label',
-                    onChanged: (t) => setModal(() => query = t),
+                    hint: _ls(context, 'Search', 'Tafuta'),
+                    autofocus: false,
+                    onChanged: (t) => setState(() => _query = t),
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => setModal(() {
-                          draft
-                            ..clear()
-                            ..addAll(options.map((o) => o.id));
-                        }),
-                        icon: const Icon(Icons.done_all_rounded, size: 16),
-                        label: const Text('Select all'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: shown.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _ls(
+                              context,
+                              'No match. You can add your own on the page.',
+                              'Hakuna kinacholingana. Unaweza kuongeza chako '
+                                  'kwenye ukurasa.'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: _cfMuted(context)),
+                        ),
                       ),
-                      TextButton.icon(
-                        onPressed: () => setModal(() => draft.clear()),
-                        icon: const Icon(Icons.clear_rounded, size: 16),
-                        label: const Text('Clear'),
-                      ),
-                    ],
-                  ),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(ctx).height * 0.48,
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) =>
-                          Divider(height: 1, color: _cfLine(ctx)),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: shown.length,
                       itemBuilder: (_, i) {
-                        final o = filtered[i];
-                        final sel = draft.contains(o.id);
-                        return CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: sel,
-                          activeColor: _cfPrimary(ctx),
-                          title: Text(
-                            o.label,
-                            style: TextStyle(
-                              color: _cfText(context),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
+                        final o = shown[i];
+                        final on = _picked.contains(o.id);
+                        return InkWell(
+                          onTap: () {
+                            setState(() =>
+                                on ? _picked.remove(o.id) : _picked.add(o.id));
+                            widget.onToggle(o.id);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: _cfLine(context)),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    o.label,
+                                    style: TextStyle(
+                                      color: _cfText(context),
+                                      fontSize: 15.5,
+                                      fontWeight: on
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                ),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 150),
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: on
+                                        ? _cfPrimary(context)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(7),
+                                    border: Border.all(
+                                      color: on
+                                          ? _cfPrimary(context)
+                                          : _cfMuted(context).withOpacity(0.5),
+                                      width: 1.6,
+                                    ),
+                                  ),
+                                  child: on
+                                      ? const Icon(Icons.check_rounded,
+                                          size: 16, color: Colors.white)
+                                      : null,
+                                ),
+                              ],
                             ),
                           ),
-                          onChanged: (c) => setModal(() {
-                            c == true ? draft.add(o.id) : draft.remove(o.id);
-                          }),
                         );
                       },
                     ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+              child: SizedBox(
+                height: 52,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _cfPrimary(context),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        for (final o in options) {
-                          if (values.contains(o.id) != draft.contains(o.id))
-                            onToggle(o.id);
-                        }
-                        Navigator.of(ctx).pop();
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _cfPrimary(ctx),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                  child: Text(
+                    _ls(context, 'Done', 'Sawa'),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Education and work records ───────────────────────────────────────────────
+/// One added job or qualification: a flat row; tap to edit.
+class _RecordRow extends StatelessWidget {
+  const _RecordRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.badge,
+  });
+  final IconData icon;
+  final String title, subtitle;
+  final String? badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: _cfLine(context))),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: _softPrimary(context),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20, color: _cfPrimary(context)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: _cfText(context),
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty || badge != null) ...[
+                    const SizedBox(height: 2),
+                    Text.rich(
+                      TextSpan(children: [
+                        if (badge != null)
+                          TextSpan(
+                            text: badge,
+                            style: TextStyle(
+                              color: _cfPrimary(context),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        if (badge != null && subtitle.isNotEmpty)
+                          const TextSpan(text: '  ·  '),
+                        TextSpan(text: subtitle),
+                      ]),
+                      style: TextStyle(color: _cfMuted(context), fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Icon(Icons.edit_outlined, size: 19, color: _cfMuted(context)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "+ Add …" under a list of records: full width, clearly a button.
+class _AddRecordButton extends StatelessWidget {
+  const _AddRecordButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(50),
+          foregroundColor: _cfPrimary(context),
+          side: BorderSide(color: _cfPrimary(context).withOpacity(0.5)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sheet frame for adding or editing one record: title, scrolling fields,
+/// then Save (and Remove when editing). Lifts above the keyboard.
+class _RecordSheetFrame extends StatelessWidget {
+  const _RecordSheetFrame({
+    required this.title,
+    required this.children,
+    required this.canSave,
+    required this.onSave,
+    this.onRemove,
+  });
+  final String title;
+  final List<Widget> children;
+  final bool canSave;
+  final VoidCallback onSave;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              child: _SheetHandle(title: title),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                children: children,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: Row(
+                children: [
+                  if (onRemove != null) ...[
+                    TextButton.icon(
+                      onPressed: onRemove,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                      label: Text(_ls(context, 'Remove', 'Ondoa')),
+                      style: TextButton.styleFrom(
+                        foregroundColor: _danger,
+                        minimumSize: const Size(0, 52),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: canSave ? onSave : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _cfPrimary(context),
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: _cfLine(context),
+                          disabledForegroundColor: _cfMuted(context),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        child: Text(
+                          _ls(context, 'Save', 'Hifadhi'),
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600),
                         ),
                       ),
-                      child: Text('Apply ${draft.length} selected'),
                     ),
                   ),
                 ],
               ),
             ),
-          );
-        },
+          ],
+        ),
       ),
+    );
+  }
+}
+
+InputDecoration _sheetInput(BuildContext context, String label,
+        {String? hint, Widget? prefix}) =>
+    InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: prefix,
+      labelStyle: TextStyle(color: _cfMuted(context)),
+      hintStyle: TextStyle(color: _cfMuted(context).withOpacity(0.7)),
+      filled: true,
+      fillColor: _cfSurface(context),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: _cfLine(context)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: _cfLine(context)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: _cfPrimary(context), width: 1.5),
+      ),
+    );
+
+/// Add or edit a job. The title is typed: matching titles from the list
+/// are suggested, and anything not in the list is used as typed.
+class _JobSheet extends StatefulWidget {
+  const _JobSheet({
+    required this.titles,
+    required this.canBeMain,
+    this.initial,
+  });
+  final List<String> titles;
+  final bool canBeMain;
+  final Map<String, dynamic>? initial;
+
+  @override
+  State<_JobSheet> createState() => _JobSheetState();
+}
+
+class _JobSheetState extends State<_JobSheet> {
+  late final _title =
+      TextEditingController(text: widget.initial?['title']?.toString() ?? '');
+  late final _employer = TextEditingController(
+      text: widget.initial?['employer']?.toString() ?? '');
+  final _titleFocus = FocusNode();
+  late bool _main = widget.initial?['is_primary'] == true;
+  bool _picked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _picked = _title.text.isNotEmpty;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _employer.dispose();
+    _titleFocus.dispose();
+    super.dispose();
+  }
+
+  void _choose(String title) {
+    setState(() {
+      _title.text = title;
+      _picked = true;
+    });
+    _titleFocus.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = _title.text.trim();
+    final q = typed.toLowerCase();
+    final matches = _picked
+        ? const <String>[]
+        : widget.titles
+            .where((t) => q.isEmpty || t.toLowerCase().contains(q))
+            .take(q.isEmpty ? 12 : 6)
+            .toList();
+    final exact = widget.titles.any((t) => t.toLowerCase() == q);
+    return _RecordSheetFrame(
+      title: widget.initial == null
+          ? _ls(context, 'Add a job', 'Ongeza kazi')
+          : _ls(context, 'Edit job', 'Hariri kazi'),
+      canSave: typed.isNotEmpty,
+      onRemove: widget.initial == null
+          ? null
+          : () => Navigator.of(context).pop({'remove': true}),
+      onSave: () => Navigator.of(context).pop({
+        'title': typed,
+        'employer': _employer.text.trim(),
+        'is_primary': _main,
+      }),
+      children: [
+        TextField(
+          controller: _title,
+          focusNode: _titleFocus,
+          autofocus: widget.initial == null,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(color: _cfText(context), fontSize: 16),
+          decoration: _sheetInput(
+            context,
+            _ls(context, 'Job title', 'Cheo / kazi'),
+            hint: _ls(context, 'e.g. Teacher, Tailor, Shop owner',
+                'mf. Mwalimu, Fundi cherehani, Mfanyabiashara'),
+            prefix: Icon(Icons.search_rounded, color: _cfMuted(context)),
+          ),
+          onChanged: (_) => setState(() => _picked = false),
+        ),
+        if (!_picked && typed.isNotEmpty && !exact)
+          _SuggestionTile(
+            icon: Icons.add_rounded,
+            label: _ls(context, 'Use "$typed"', 'Tumia "$typed"'),
+            emphasised: true,
+            onTap: () => _choose(typed),
+          ),
+        for (final t in matches)
+          _SuggestionTile(
+            icon: Icons.work_outline_rounded,
+            label: t,
+            onTap: () => _choose(t),
+          ),
+        if (!_picked && typed.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _ls(context, "Not in the list? Just type it.",
+                  'Haipo kwenye orodha? Iandike tu.'),
+              style: TextStyle(color: _cfMuted(context), fontSize: 13),
+            ),
+          ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _employer,
+          textCapitalization: TextCapitalization.words,
+          style: TextStyle(color: _cfText(context), fontSize: 16),
+          decoration: _sheetInput(
+            context,
+            _ls(context, 'Employer or business (optional)',
+                'Mwajiri au biashara (si lazima)'),
+          ),
+        ),
+        if (widget.canBeMain) ...[
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _main,
+            activeColor: _cfPrimary(context),
+            onChanged: (v) => setState(() => _main = v),
+            title: Text(
+              _ls(context, 'This is my main job', 'Hii ni kazi yangu kuu'),
+              style: TextStyle(color: _cfText(context), fontSize: 15),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SuggestionTile extends StatelessWidget {
+  const _SuggestionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.emphasised = false,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool emphasised;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = emphasised ? _cfPrimary(context) : _cfText(context);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: _cfLine(context))),
+        ),
+        child: Row(
+          children: [
+            Icon(icon,
+                size: 19,
+                color: emphasised ? _cfPrimary(context) : _cfMuted(context)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 15,
+                  fontWeight: emphasised ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Add or edit one school, college or course.
+class _EducationSheet extends StatefulWidget {
+  const _EducationSheet({required this.levels, this.initial});
+  final List<_Option> levels;
+  final Map<String, dynamic>? initial;
+
+  @override
+  State<_EducationSheet> createState() => _EducationSheetState();
+}
+
+class _EducationSheetState extends State<_EducationSheet> {
+  late String? _level = widget.initial?['level']?.toString();
+  late final _institution = TextEditingController(
+      text: widget.initial?['institution']?.toString() ?? '');
+  late final _field = TextEditingController(
+      text: widget.initial?['field_of_study']?.toString() ?? '');
+  late final _year = TextEditingController(
+      text: widget.initial?['completion_year']?.toString() ?? '');
+  late bool _studying = widget.initial?['in_progress'] == true;
+
+  @override
+  void dispose() {
+    _institution.dispose();
+    _field.dispose();
+    _year.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _RecordSheetFrame(
+      title: widget.initial == null
+          ? _ls(context, 'Add education', 'Ongeza elimu')
+          : _ls(context, 'Edit education', 'Hariri elimu'),
+      canSave: _level != null,
+      onRemove: widget.initial == null
+          ? null
+          : () => Navigator.of(context).pop({'remove': true}),
+      onSave: () => Navigator.of(context).pop({
+        'level': _level,
+        'institution': _institution.text.trim(),
+        'field_of_study': _field.text.trim(),
+        'completion_year': _studying ? null : _year.text.trim(),
+        'in_progress': _studying,
+      }),
+      children: [
+        _Label(label: _ls(context, 'Level', 'Kiwango'), required: true),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final o in widget.levels)
+              _Pill(
+                label: o.label,
+                selected: _level == o.id,
+                onTap: () => setState(() => _level = o.id),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _institution,
+          textCapitalization: TextCapitalization.words,
+          style: TextStyle(color: _cfText(context), fontSize: 16),
+          decoration: _sheetInput(
+            context,
+            _ls(context, 'School, college or university',
+                'Shule, chuo au chuo kikuu'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _field,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(color: _cfText(context), fontSize: 16),
+          decoration: _sheetInput(
+            context,
+            _ls(context, 'Course or subject (optional)',
+                'Kozi au somo (si lazima)'),
+            hint: _ls(
+                context, 'e.g. Theology, Business', 'mf. Theolojia, Biashara'),
+          ),
+        ),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _studying,
+          activeColor: _cfPrimary(context),
+          onChanged: (v) => setState(() => _studying = v),
+          title: Text(
+            _ls(context, 'I am still studying here', 'Bado ninasoma hapa'),
+            style: TextStyle(color: _cfText(context), fontSize: 15),
+          ),
+        ),
+        if (!_studying)
+          TextField(
+            controller: _year,
+            keyboardType: TextInputType.number,
+            maxLength: 4,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: TextStyle(color: _cfText(context), fontSize: 16),
+            decoration: _sheetInput(
+              context,
+              _ls(context, 'Year finished (optional)',
+                  'Mwaka wa kumaliza (si lazima)'),
+              hint: _ls(context, 'e.g. 2021', 'mf. 2021'),
+            ).copyWith(counterText: ''),
+          ),
+      ],
     );
   }
 }
@@ -5298,15 +5810,20 @@ class _SheetHandle extends StatelessWidget {
 
 // ── Search box ─────────────────────────────────────────────────────────────────
 class _SearchBox extends StatelessWidget {
-  const _SearchBox({required this.hint, required this.onChanged});
+  const _SearchBox({
+    required this.hint,
+    required this.onChanged,
+    this.autofocus = true,
+  });
   final String hint;
   final ValueChanged<String> onChanged;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       onChanged: onChanged,
-      autofocus: true,
+      autofocus: autofocus,
       style: TextStyle(color: _cfText(context), fontWeight: FontWeight.w500),
       decoration: InputDecoration(
         hintText: hint,
