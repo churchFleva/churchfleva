@@ -57,6 +57,8 @@ their own church.
 
 Leaders come from `leadership_assignments` and `leadership_titles`
 ([leadership.md](leadership.md)), plus department, group and cell leaders.
+They are managed from Admin → Leadership, or **Manage leadership** on a
+page the viewer may manage (`can_manage_leaders`).
 Helpers: `fn_may_see`, `fn_is_church_member`, `fn_is_church_leader`,
 `fn_is_senior_pastor`, `fn_is_leader`, `fn_unit_leaders`.
 
@@ -65,7 +67,6 @@ member of another church, someone with no church, and someone not signed in).
 
 ## Not yet
 
-- Editing leadership titles and assigning leaders from the app (today: SQL or the sample).
 - Photos: the app shows initials until people add a photo.
 - Distance to a church, and the directories by category from [leadership.md](leadership.md) ("all pastors in the province").
 - Follow and Message on a profile wait for Community and Chat.

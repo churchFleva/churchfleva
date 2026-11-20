@@ -53,8 +53,8 @@ which shows each person what they look after (`my_admin_roles`):
 
 | Who | Sees |
 | --- | --- |
-| Church admin | What your church uses (modules), and People: requests to join, "Is this you?" claims, and the members, where they make members admins or stop them being one (`church_people`, `decide_membership`, `decide_link`, `set_church_admin`) |
-| Organisation admin (denomination, independent church or ministry HQ) | Its own churches to verify (`pending_church_requests`, `decide_church`), settings for all its churches, and its admins, where it adds or removes admins (`organisation_admins`, `appoint_organisation_admin`, `remove_organisation_admin`) |
+| Church admin | What your church uses (modules), Leadership (its leaders, titles and team officers; [leadership.md](leadership.md#in-the-app)), and People: requests to join, "Is this you?" claims, and the members, where they make members admins or stop them being one (`church_people`, `decide_membership`, `decide_link`, `set_church_admin`) |
+| Organisation admin (denomination, independent church or ministry HQ) | Leadership at every level and its titles; its own churches to verify (`pending_church_requests`, `decide_church`), settings for all its churches, and its admins, where it adds or removes admins (`organisation_admins`, `appoint_organisation_admin`, `remove_organisation_admin`) |
 | ChurchFleva team (any active `system_roles` assignment) | New independent churches and ministries to verify (a system role with `can_verify_churches` or `can_manage_churches`); Organisations, with their admins and who has none yet, where they appoint an organisation's admin by the email or phone that person signed in with (`organisations_overview`, `appoint_organisation_admin`); module requests that reached ChurchFleva (`platform_feature_requests`); and special modules, which they can open to an organisation (`special_features`, `grant_feature_access`). The last three need `can_manage_churches` or `can_manage_domains` |
 
 **Who verifies a church.** Its own organisation: a denomination's admins

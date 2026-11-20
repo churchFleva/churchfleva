@@ -89,9 +89,12 @@ void main() {
     // Two churches to verify; one person to join and one claim.
     expect(find.text('2 waiting'), findsNWidgets(2));
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
-    expect(find.text('ChurchFleva team'), findsOneWidget);
-    expect(find.text('Organisations'), findsOneWidget);
+    expect(find.text('Leadership'), findsOneWidget);
+    expect(find.text('KLPT leadership'), findsOneWidget);
     expect(find.text('KLPT admins'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('ChurchFleva team'), 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Organisations'), findsOneWidget);
 
     await tap(t, find.text('Settings for all KLPT churches'));
     expect(find.text('KLPT churches'), findsOneWidget);

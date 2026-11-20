@@ -8,6 +8,7 @@ import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_routes.dart';
 import '/onboarding/onboarding_session.dart';
+import '/leadership/leadership_screens.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
 import 'directory_repository.dart';
 
@@ -495,6 +496,15 @@ class _UnitBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (church != null && !compactChurch) _ChurchDetails(church: church),
+        if (u.canManageLeaders) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => context.pushNamed(LeadershipScreen.routeName,
+                queryParameters: {'unit': u.id}),
+            icon: const Icon(Icons.manage_accounts_outlined),
+            label: Text(tr(context, 'Manage leadership', 'Simamia uongozi')),
+          ),
+        ],
         if (church != null)
           ..._churchLeaders(context, u.leaders)
         else if (u.leaders.isNotEmpty) ...[

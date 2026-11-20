@@ -14,6 +14,7 @@ import '/onboarding/widgets/onboarding_ui.dart';
 import '/routes/authentication_route.dart';
 import 'admin_repository.dart';
 import 'church_people_screen.dart';
+import '/leadership/leadership_screens.dart';
 
 /// Home → Admin panel: what this person may manage (docs/modules.md, "Admin
 /// tools"). Church admins see their church's modules; organisation admins
@@ -142,6 +143,23 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
                 OrganisationModulesScreen.routeName,
                 queryParameters: {'domain': id, 'name': name},
               ),
+            ),
+          if (ownChurch)
+            _HubRow(
+              icon: Icons.badge_outlined,
+              title: tr(context, 'Leadership', 'Uongozi'),
+              subtitle: tr(context, 'Pastors, elders, officers and team leaders',
+                  'Wachungaji, wazee, maafisa na viongozi wa timu'),
+              onTap: () => context.pushNamed(LeadershipScreen.routeName),
+            ),
+          for (final (id, name) in roles.organisations)
+            _HubRow(
+              icon: Icons.account_tree_outlined,
+              title: tr(context, '$name leadership', 'Uongozi wa $name'),
+              subtitle: tr(context, 'Bishops, officers and titles at every level',
+                  'Maaskofu, maafisa na vyeo katika kila ngazi'),
+              onTap: () => context.pushNamed(LeadershipScreen.routeName,
+                  queryParameters: {'domain': id}),
             ),
           for (final (id, name) in roles.organisations)
             _HubRow(
