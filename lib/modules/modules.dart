@@ -156,6 +156,7 @@ class FeatureRequest {
     this.details,
     this.reason,
     this.churchName,
+    this.organisation,
   });
 
   final String id;
@@ -169,6 +170,9 @@ class FeatureRequest {
   final String? details;
   final String? reason;
   final String? churchName;
+
+  /// The asking organisation's short name (ChurchFleva's inbox).
+  final String? organisation;
 
   factory FeatureRequest.fromJson(Map<String, dynamic> j) => FeatureRequest(
         id: j['id'] as String,
@@ -188,6 +192,7 @@ class FeatureRequest {
         details: j['details'] as String?,
         reason: j['reason'] as String?,
         churchName: j['church_name'] as String?,
+        organisation: j['domain'] as String?,
       );
 }
 

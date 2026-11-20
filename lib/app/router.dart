@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '/admin/admin_screens.dart';
 import '/auth/auth_user.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -75,7 +76,13 @@ GoRouter createRouter(AppStateNotifier appState) {
       route(AuthenticationRoute.routeName, AuthenticationRoute.routePath,
           () => const AuthenticationRoute()),
 
-      // Modules and church freedom: see docs/modules.md.
+      // Admin tools and modules: see docs/modules.md.
+      route(AdminHubScreen.routeName, AdminHubScreen.routePath,
+          () => const AdminHubScreen()),
+      route(VerifyChurchesScreen.routeName, VerifyChurchesScreen.routePath,
+          () => const VerifyChurchesScreen()),
+      route(TeamScreen.routeName, TeamScreen.routePath,
+          () => const TeamScreen()),
       route(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           () => const ChurchModulesScreen()),
       route(OrganisationModulesScreen.routeName,

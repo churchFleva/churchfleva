@@ -1,0 +1,309 @@
+import 'package:flutter/foundation.dart';
+
+import '/modules/modules.dart';
+import '/onboarding/onboarding_repository.dart';
+import '/onboarding/supabase_onboarding_repository.dart';
+
+/// What the signed-in person administers (`my_admin_roles`).
+@immutable
+class AdminRoles {
+  const AdminRoles({
+    this.platform = false,
+    this.churchIds = const [],
+    this.organisations = const [],
+  });
+
+  /// On the ChurchFleva team.
+  final bool platform;
+  final List<String> churchIds;
+
+  /// Organisations they administer: (id, short name).
+  final List<(String, String)> organisations;
+
+  bool get any => platform || churchIds.isNotEmpty || organisations.isNotEmpty;
+
+  /// Who can verify churches: organisation admins and the ChurchFleva team.
+  bool get verifies => platform || organisations.isNotEmpty;
+
+  factory AdminRoles.fromJson(Map<String, dynamic> j) => AdminRoles(
+        platform: j['platform'] == true,
+        churchIds: [
+          for (final c in (j['church_ids'] as List?) ?? const []) '$c'
+        ],
+        organisations: [
+          for (final d in (j['domains'] as List?) ?? const [])
+            ((d as Map)['id'] as String, d['short_name'] as String),
+        ],
+      );
+}
+
+/// A church waiting for verification (`pending_church_requests`).
+@immutable
+class PendingChurch {
+  const PendingChurch({
+    required this.requestId,
+    required this.churchName,
+    required this.city,
+    required this.organisation,
+    required this.newOrganisation,
+    required this.applicant,
+    required this.applicantPhone,
+    required this.isSeniorPastor,
+    required this.applicantPosition,
+    required this.pastorName,
+    required this.pastorPhone,
+  });
+
+  final String requestId;
+  final String churchName;
+  final String city;
+  final String organisation;
+
+  /// The first church of a new independent church or ministry: approving it
+  /// also verifies the organisation.
+  final bool newOrganisation;
+  final String applicant;
+  final String applicantPhone;
+  final bool isSeniorPastor;
+  final String applicantPosition;
+  final String pastorName;
+  final String pastorPhone;
+
+  factory PendingChurch.fromJson(Map<String, dynamic> j) => PendingChurch(
+        requestId: j['id'] as String,
+        churchName: j['church_name'] as String? ?? '',
+        city: j['city'] as String? ?? '',
+        organisation: j['organisation'] as String? ?? '',
+        newOrganisation: j['new_organisation'] == true,
+        applicant: j['applicant'] as String? ?? '',
+        applicantPhone: j['applicant_phone'] as String? ?? '',
+        isSeniorPastor: j['is_senior_pastor'] == true,
+        applicantPosition: j['applicant_position'] as String? ?? '',
+        pastorName: j['pastor_name'] as String? ?? '',
+        pastorPhone: j['pastor_phone'] as String? ?? '',
+      );
+}
+
+/// A module made for one organisation or church (`special_features`).
+@immutable
+class SpecialModule {
+  const SpecialModule({
+    required this.key,
+    required this.nameEn,
+    required this.nameSw,
+    required this.icon,
+    required this.owner,
+    required this.listed,
+    required this.access,
+  });
+
+  final String key;
+  final String nameEn;
+  final String nameSw;
+  final String icon;
+  final String owner;
+
+  /// Other organisations can see it and ask for it.
+  final bool listed;
+
+  /// Who else may use it: organisation or church names, or "Everyone".
+  final List<String> access;
+
+  factory SpecialModule.fromJson(Map<String, dynamic> j) => SpecialModule(
+        key: j['key'] as String,
+        nameEn: j['name_en'] as String,
+        nameSw: j['name_sw'] as String? ?? j['name_en'] as String,
+        icon: j['icon'] as String? ?? 'extension',
+        owner: j['owner'] as String? ?? '',
+        listed: j['is_listed'] == true,
+        access: [for (final a in (j['access'] as List?) ?? const []) '$a'],
+      );
+}
+
+/// Admin tools: verifying churches and the ChurchFleva team's inbox.
+abstract class AdminRepository {
+  static AdminRepository get instance => OnboardingRepository.instance.isSample
+      ? SampleAdminRepository.shared
+      : SupabaseAdminRepository();
+
+  Future<AdminRoles> roles();
+  Future<List<PendingChurch>> pendingChurches();
+  Future<void> decideChurch(String requestId, bool approve, {String? reason});
+
+  /// Module requests waiting for ChurchFleva.
+  Future<List<FeatureRequest>> teamRequests();
+  Future<List<SpecialModule>> specialModules();
+
+  /// Opens a special module to an organisation.
+  Future<void> grant(String key, String domainId);
+
+  /// Decides a module request that reached ChurchFleva.
+  Future<void> decideTeamRequest(String id, bool approve, {String? reason});
+}
+
+class SupabaseAdminRepository implements AdminRepository {
+  final _db = SupabaseOnboardingRepository();
+
+  List<Map<String, dynamic>> _list(Object? r) => [
+        for (final x in (r as List?) ?? const [])
+          (x as Map).cast<String, dynamic>()
+      ];
+
+  @override
+  Future<AdminRoles> roles() async => AdminRoles.fromJson(
+      ((await _db.rpc('my_admin_roles')) as Map).cast<String, dynamic>());
+
+  @override
+  Future<List<PendingChurch>> pendingChurches() async => [
+        for (final j in _list(await _db.rpc('pending_church_requests')))
+          PendingChurch.fromJson(j)
+      ];
+
+  @override
+  Future<void> decideChurch(String requestId, bool approve, {String? reason}) =>
+      _db.rpc<dynamic>('decide_church',
+          {'p_request': requestId, 'p_approve': approve, 'p_reason': reason});
+
+  @override
+  Future<List<FeatureRequest>> teamRequests() async => [
+        for (final j in _list(await _db.rpc('platform_feature_requests')))
+          FeatureRequest.fromJson(j),
+      ];
+
+  @override
+  Future<List<SpecialModule>> specialModules() async => [
+        for (final j in _list(await _db.rpc('special_features')))
+          SpecialModule.fromJson(j)
+      ];
+
+  @override
+  Future<void> grant(String key, String domainId) => _db.rpc<dynamic>(
+      'grant_feature_access', {'p_feature': key, 'p_domain': domainId});
+
+  @override
+  Future<void> decideTeamRequest(String id, bool approve, {String? reason}) =>
+      _db.rpc<dynamic>('decide_feature_request',
+          {'p_request': id, 'p_approve': approve, 'p_reason': reason});
+}
+
+/// Sample data for the design preview: the test account is on every team.
+class SampleAdminRepository implements AdminRepository {
+  SampleAdminRepository._();
+
+  static final shared = SampleAdminRepository._();
+  static const _delay = Duration(milliseconds: 250);
+
+  final List<PendingChurch> _churches = [];
+  final List<FeatureRequest> _requests = [];
+  final Map<String, List<String>> _access = {};
+
+  void reset() {
+    _churches
+      ..clear()
+      ..addAll(const [
+        PendingChurch(
+          requestId: 'cr1',
+          churchName: 'KLPT Tegeta',
+          city: 'Tegeta, Dar es Salaam',
+          organisation: 'KLPT',
+          newOrganisation: false,
+          applicant: 'Rehema Kisanga',
+          applicantPhone: '+255744000111',
+          isSeniorPastor: false,
+          applicantPosition: 'Secretary',
+          pastorName: 'Daniel Mushi',
+          pastorPhone: '+255712000202',
+        ),
+        PendingChurch(
+          requestId: 'cr2',
+          churchName: 'Living Waters Fellowship',
+          city: 'Dar es Salaam',
+          organisation: 'LWF',
+          newOrganisation: true,
+          applicant: 'Daudi Lyimo',
+          applicantPhone: '+255755000333',
+          isSeniorPastor: true,
+          applicantPosition: '',
+          pastorName: '',
+          pastorPhone: '',
+        ),
+      ]);
+    _requests
+      ..clear()
+      ..add(const FeatureRequest(
+        id: 'fr1',
+        featureKey: null,
+        kind: FeatureRequestKind.newModule,
+        status: FeatureRequestStatus.pending,
+        atOrganisation: false,
+        title: 'Choir rota',
+        details: 'Who sings which Sunday',
+        churchName: 'KLPT Bethelehemu Boko',
+        organisation: 'KLPT',
+      ));
+    _access
+      ..clear()
+      ..['klpt_hymnal'] = [];
+  }
+
+  @override
+  Future<AdminRoles> roles() async {
+    await Future<void>.delayed(_delay);
+    return const AdminRoles(
+      platform: true,
+      churchIds: ['c-boko'],
+      organisations: [('preview', 'KLPT')],
+    );
+  }
+
+  @override
+  Future<List<PendingChurch>> pendingChurches() async {
+    await Future<void>.delayed(_delay);
+    if (_churches.isEmpty && _requests.isEmpty) reset();
+    return List.of(_churches);
+  }
+
+  @override
+  Future<void> decideChurch(String requestId, bool approve,
+      {String? reason}) async {
+    await Future<void>.delayed(_delay);
+    _churches.removeWhere((c) => c.requestId == requestId);
+  }
+
+  @override
+  Future<List<FeatureRequest>> teamRequests() async {
+    await Future<void>.delayed(_delay);
+    return List.of(_requests);
+  }
+
+  @override
+  Future<List<SpecialModule>> specialModules() async {
+    await Future<void>.delayed(_delay);
+    if (_access.isEmpty) _access['klpt_hymnal'] = [];
+    return [
+      SpecialModule(
+        key: 'klpt_hymnal',
+        nameEn: 'Hymn book',
+        nameSw: 'Kitabu cha nyimbo',
+        icon: 'music_note',
+        owner: 'KLPT',
+        listed: true,
+        access: List.of(_access['klpt_hymnal']!),
+      ),
+    ];
+  }
+
+  @override
+  Future<void> grant(String key, String domainId) async {
+    await Future<void>.delayed(_delay);
+    (_access[key] ??= [])
+        .add(domainId == 'vcc' ? 'VCC' : domainId.toUpperCase());
+  }
+
+  @override
+  Future<void> decideTeamRequest(String id, bool approve,
+      {String? reason}) async {
+    await Future<void>.delayed(_delay);
+    _requests.removeWhere((r) => r.id == id);
+  }
+}
