@@ -1,0 +1,686 @@
+import 'package:flutter/material.dart';
+
+import '/app/router.dart';
+import '/modules/church_modules_screen.dart';
+import '/modules/modules.dart';
+import '/modules/organisation_modules_screen.dart';
+import '/onboarding/l10n.dart';
+import '/onboarding/models.dart';
+import '/onboarding/onboarding_flow.dart';
+import '/onboarding/onboarding_repository.dart';
+import '/onboarding/onboarding_session.dart';
+import '/onboarding/widgets/onboarding_ui.dart';
+import 'admin_repository.dart';
+
+/// Home → Admin panel: what this person may manage (docs/modules.md, "Admin
+/// tools"). Church admins see their church's modules; organisation admins
+/// see churches to verify and their churches' settings; the ChurchFleva team
+/// also sees module requests and special modules.
+class AdminHubScreen extends StatefulWidget {
+  const AdminHubScreen({super.key});
+
+  static const routeName = 'admin';
+  static const routePath = '/admin';
+
+  @override
+  State<AdminHubScreen> createState() => _AdminHubScreenState();
+}
+
+class _AdminHubScreenState extends State<AdminHubScreen> {
+  AdminRoles? _roles;
+  int? _toVerify;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final repo = AdminRepository.instance;
+    final roles = await runGuarded(context, repo.roles);
+    if (!mounted || roles == null) return;
+    setState(() => _roles = roles);
+    if (roles.verifies) {
+      final pending = await runGuarded(context, repo.pendingChurches);
+      if (mounted) setState(() => _toVerify = pending?.length);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final roles = _roles;
+    final session = OnboardingSession.instance;
+    final ownChurch = session.serverState?.isChurchAdmin == true ||
+        (roles?.churchIds.isNotEmpty ?? false);
+    return OnboardingScaffold(
+      onBack: () => context.safePop(),
+      title: tr(context, 'Admin', 'Usimamizi'),
+      subtitle: tr(context, 'What you look after.', 'Unachosimamia.'),
+      children: [
+        if (roles == null)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          if (ownChurch)
+            _HubRow(
+              icon: Icons.tune_rounded,
+              title: tr(context, 'What your church uses',
+                  'Kanisa lako linatumia nini'),
+              subtitle: session.church?.name ?? '',
+              onTap: () => context.pushNamed(ChurchModulesScreen.routeName),
+            ),
+          if (roles.verifies)
+            _HubRow(
+              icon: Icons.verified_outlined,
+              title:
+                  tr(context, 'Churches to verify', 'Makanisa ya kuthibitisha'),
+              subtitle: _toVerify == null
+                  ? ''
+                  : _toVerify == 0
+                      ? tr(context, 'None waiting', 'Hakuna yanayosubiri')
+                      : tr(context, '$_toVerify waiting',
+                          '$_toVerify yanasubiri'),
+              badge: _toVerify ?? 0,
+              onTap: () async {
+                await context.pushNamed(VerifyChurchesScreen.routeName);
+                _load();
+              },
+            ),
+          for (final (id, name) in roles.organisations)
+            _HubRow(
+              icon: Icons.account_tree_outlined,
+              title: tr(context, 'Settings for all $name churches',
+                  'Mipangilio ya makanisa yote ya $name'),
+              subtitle: tr(context, 'Modules, rules and requests',
+                  'Huduma, kanuni na maombi'),
+              onTap: () => context.pushNamed(
+                OrganisationModulesScreen.routeName,
+                queryParameters: {'domain': id, 'name': name},
+              ),
+            ),
+          if (roles.platform)
+            _HubRow(
+              icon: Icons.support_agent_rounded,
+              title: tr(context, 'ChurchFleva team', 'Timu ya ChurchFleva'),
+              subtitle: tr(context, 'Module requests and special modules',
+                  'Maombi ya huduma na huduma maalum'),
+              onTap: () => context.pushNamed(TeamScreen.routeName),
+            ),
+          if (!roles.any && !ownChurch)
+            InfoBanner(
+              text: tr(context, 'You have no admin roles yet.',
+                  'Bado huna jukumu la usimamizi.'),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _HubRow extends StatelessWidget {
+  const _HubRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.badge = 0,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final int badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration:
+            BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: c.primary.withValues(alpha: c.isDark ? 0.2 : 0.09),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 21, color: c.primary),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          color: c.text,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600)),
+                  if (subtitle.isNotEmpty)
+                    Text(subtitle,
+                        style: TextStyle(color: c.muted, fontSize: 13)),
+                ],
+              ),
+            ),
+            if (badge > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                margin: const EdgeInsets.only(right: 6),
+                decoration: BoxDecoration(
+                  color: c.warn,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text('$badge',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700)),
+              ),
+            Icon(Icons.chevron_right_rounded, color: c.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for an optional reason when declining. Null when cancelled.
+Future<(bool, String?)?> _confirmDecline(BuildContext context, String what) =>
+    showDialog<(bool, String?)>(
+      context: context,
+      builder: (_) => _DeclineDialog(what: what),
+    );
+
+/// Owns its text field, so it is disposed only when the dialog has gone.
+class _DeclineDialog extends StatefulWidget {
+  const _DeclineDialog({required this.what});
+
+  final String what;
+
+  @override
+  State<_DeclineDialog> createState() => _DeclineDialogState();
+}
+
+class _DeclineDialogState extends State<_DeclineDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(
+            tr(context, 'Decline ${widget.what}?', 'Kataa ${widget.what}?')),
+        content: TextField(
+          controller: _reason,
+          maxLines: 2,
+          decoration: InputDecoration(
+            labelText:
+                tr(context, 'Reason (they will see it)', 'Sababu (wataiona)'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(tr(context, 'Cancel', 'Ghairi')),
+          ),
+          FilledButton(
+            onPressed: () {
+              final text = _reason.text.trim();
+              Navigator.of(context).pop((false, text.isEmpty ? null : text));
+            },
+            child: Text(tr(context, 'Decline', 'Kataa')),
+          ),
+        ],
+      );
+}
+
+/// Churches waiting for verification that this admin may decide.
+class VerifyChurchesScreen extends StatefulWidget {
+  const VerifyChurchesScreen({super.key});
+
+  static const routeName = 'verifyChurches';
+  static const routePath = '/admin/churches';
+
+  @override
+  State<VerifyChurchesScreen> createState() => _VerifyChurchesScreenState();
+}
+
+class _VerifyChurchesScreenState extends State<VerifyChurchesScreen> {
+  final _repo = AdminRepository.instance;
+  List<PendingChurch>? _list;
+  final Set<String> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list = await runGuarded(context, _repo.pendingChurches);
+    if (mounted) setState(() => _list = list ?? const []);
+  }
+
+  Future<void> _decide(PendingChurch p, bool approve) async {
+    String? reason;
+    if (!approve) {
+      final answer = await _confirmDecline(context, p.churchName);
+      if (answer == null) return;
+      reason = answer.$2;
+    }
+    if (!mounted) return;
+    setState(() => _busy.add(p.requestId));
+    final done = await runGuarded(
+        context,
+        () => _repo
+            .decideChurch(p.requestId, approve, reason: reason)
+            .then((_) => true));
+    if (!mounted) return;
+    setState(() => _busy.remove(p.requestId));
+    if (done == true) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(approve
+            ? tr(context, '${p.churchName} is verified.',
+                '${p.churchName} limethibitishwa.')
+            : tr(context, '${p.churchName} was declined.',
+                '${p.churchName} limekataliwa.')),
+      ));
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final list = _list;
+    return OnboardingScaffold(
+      onBack: () => context.safePop(),
+      title: tr(context, 'Churches to verify', 'Makanisa ya kuthibitisha'),
+      subtitle: tr(
+        context,
+        'Check who registered each church before it goes live. Call the pastor '
+            'if anything is unclear.',
+        'Hakiki aliyesajili kila kanisa kabla halijaanza. Mpigie mchungaji '
+            'kama kuna jambo halieleweki.',
+      ),
+      children: [
+        if (list == null)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Column(
+              children: [
+                Icon(Icons.verified_outlined, size: 44, color: c.muted),
+                const SizedBox(height: 8),
+                Text(tr(context, 'Nothing waiting.', 'Hakuna kinachosubiri.'),
+                    style: TextStyle(color: c.muted)),
+              ],
+            ),
+          )
+        else
+          for (final p in list) _churchCard(p),
+      ],
+    );
+  }
+
+  Widget _churchCard(PendingChurch p) {
+    final c = OnbColors.of(context);
+    final busy = _busy.contains(p.requestId);
+    Widget line(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 16, color: c.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(text,
+                      style: TextStyle(color: c.text, fontSize: 14))),
+            ],
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(p.churchName,
+              style: TextStyle(
+                  color: c.text, fontSize: 17, fontWeight: FontWeight.w700)),
+          Text(
+            [p.organisation, p.city].where((s) => s.isNotEmpty).join(' · '),
+            style: TextStyle(color: c.muted, fontSize: 13.5),
+          ),
+          if (p.newOrganisation) ...[
+            const SizedBox(height: 8),
+            InfoBanner(
+              icon: Icons.new_releases_outlined,
+              text: tr(
+                context,
+                'A new independent church or ministry. Approving it also '
+                    'verifies the organisation and makes ${p.applicant} its admin.',
+                'Kanisa huru au huduma mpya. Ukikubali, unathibitisha pia '
+                    'uongozi wake na ${p.applicant} anakuwa msimamizi wake.',
+              ),
+            ),
+          ],
+          line(
+            Icons.person_outline_rounded,
+            p.isSeniorPastor
+                ? tr(context, '${p.applicant}, the Senior Pastor',
+                    '${p.applicant}, Mchungaji Kiongozi')
+                : tr(
+                    context,
+                    '${p.applicant} (${p.applicantPosition}) for ${p.pastorName}',
+                    '${p.applicant} (${p.applicantPosition}) kwa niaba ya ${p.pastorName}'),
+          ),
+          if (p.applicantPhone.isNotEmpty)
+            line(Icons.phone_outlined, p.applicantPhone),
+          if (!p.isSeniorPastor && p.pastorPhone.isNotEmpty)
+            line(
+                Icons.phone_in_talk_outlined,
+                tr(context, 'Pastor: ${p.pastorPhone}',
+                    'Mchungaji: ${p.pastorPhone}')),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: SecondaryButton(
+                  label: tr(context, 'Decline', 'Kataa'),
+                  onPressed: busy ? null : () => _decide(p, false),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: PrimaryButton(
+                  label: tr(context, 'Verify', 'Thibitisha'),
+                  loading: busy,
+                  onPressed: busy ? null : () => _decide(p, true),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The ChurchFleva team: module requests that reached ChurchFleva, and
+/// special modules, which they can open to other organisations.
+class TeamScreen extends StatefulWidget {
+  const TeamScreen({super.key});
+
+  static const routeName = 'team';
+  static const routePath = '/admin/team';
+
+  @override
+  State<TeamScreen> createState() => _TeamScreenState();
+}
+
+class _TeamScreenState extends State<TeamScreen> {
+  final _repo = AdminRepository.instance;
+  List<FeatureRequest>? _requests;
+  List<SpecialModule>? _special;
+  final Set<String> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final requests = await runGuarded(context, _repo.teamRequests);
+    final special =
+        mounted ? await runGuarded(context, _repo.specialModules) : null;
+    if (!mounted) return;
+    setState(() {
+      _requests = requests ?? const [];
+      _special = special ?? const [];
+    });
+  }
+
+  Future<void> _decide(FeatureRequest r, bool approve) async {
+    String? reason;
+    if (!approve) {
+      final answer = await _confirmDecline(
+          context, r.title ?? r.featureKey ?? tr(context, 'this', 'hili'));
+      if (answer == null) return;
+      reason = answer.$2;
+    }
+    if (!mounted) return;
+    setState(() => _busy.add(r.id));
+    await runGuarded(
+        context, () => _repo.decideTeamRequest(r.id, approve, reason: reason));
+    if (!mounted) return;
+    setState(() => _busy.remove(r.id));
+    _load();
+  }
+
+  Future<void> _openTo(SpecialModule m) async {
+    final c = OnbColors.of(context);
+    final domains = await runGuarded(
+        context, () => OnboardingRepository.instance.domains());
+    if (!mounted || domains == null) return;
+    final picked = await showModalBottomSheet<Domain>(
+      context: context,
+      backgroundColor: c.surface,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            children: [
+              Text(
+                tr(ctx, 'Open ${m.nameEn} to…', 'Fungua ${m.nameSw} kwa…'),
+                style: TextStyle(
+                    color: c.text, fontSize: 19, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              for (final d
+                  in domains.where((d) => !m.access.contains(d.shortName)))
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(d.shortName,
+                      style: TextStyle(
+                          color: c.text, fontWeight: FontWeight.w600)),
+                  subtitle: Text(d.name, style: TextStyle(color: c.muted)),
+                  onTap: () => Navigator.of(ctx).pop(d),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _busy.add(m.key));
+    await runGuarded(context, () => _repo.grant(m.key, picked.id));
+    if (!mounted) return;
+    setState(() => _busy.remove(m.key));
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final requests = _requests;
+    final special = _special;
+    Widget heading(String text) => Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Text(text.toUpperCase(),
+              style: TextStyle(
+                  color: c.muted,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6)),
+        );
+    return OnboardingScaffold(
+      onBack: () => context.safePop(),
+      title: tr(context, 'ChurchFleva team', 'Timu ya ChurchFleva'),
+      subtitle: tr(context, 'Requests that reached us, and special modules.',
+          'Maombi yaliyotufikia, na huduma maalum.'),
+      children: [
+        if (requests == null || special == null)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          heading(tr(context, 'Module requests', 'Maombi ya huduma')),
+          if (requests.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                  tr(context, 'Nothing waiting.', 'Hakuna kinachosubiri.'),
+                  style: TextStyle(color: c.muted)),
+            ),
+          for (final r in requests)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: c.warn.withValues(alpha: c.isDark ? 0.14 : 0.07),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [r.organisation, r.churchName]
+                        .whereType<String>()
+                        .join(' · '),
+                    style: TextStyle(color: c.muted, fontSize: 13),
+                  ),
+                  Text(
+                    r.kind == FeatureRequestKind.newModule
+                        ? tr(context, 'Something new: ${r.title ?? ''}',
+                            'Kitu kipya: ${r.title ?? ''}')
+                        : tr(context, 'Wants ${r.featureKey ?? ''}',
+                            'Wanataka ${r.featureKey ?? ''}'),
+                    style: TextStyle(
+                        color: c.text,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600),
+                  ),
+                  if ((r.details ?? '').isNotEmpty)
+                    Text(r.details!,
+                        style: TextStyle(color: c.muted, fontSize: 13.5)),
+                  if ((r.reason ?? '').isNotEmpty)
+                    Text(
+                        tr(context, 'Their organisation: ${r.reason}',
+                            'Uongozi wao: ${r.reason}'),
+                        style: TextStyle(color: c.muted, fontSize: 13)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SecondaryButton(
+                          label: tr(context, 'Decline', 'Kataa'),
+                          onPressed: _busy.contains(r.id)
+                              ? null
+                              : () => _decide(r, false),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: PrimaryButton(
+                          label: r.kind == FeatureRequestKind.newModule
+                              ? tr(context, 'Take it on', 'Tutalifanya')
+                              : tr(context, 'Grant', 'Ruhusu'),
+                          loading: _busy.contains(r.id),
+                          onPressed: _busy.contains(r.id)
+                              ? null
+                              : () => _decide(r, true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          heading(tr(context, 'Special modules', 'Huduma maalum')),
+          if (special.isEmpty)
+            Text(tr(context, 'None yet.', 'Bado hakuna.'),
+                style: TextStyle(color: c.muted)),
+          for (final m in special)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: c.line))),
+              child: Row(
+                children: [
+                  Icon(moduleIcon(m.icon), color: c.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr(context, m.nameEn, m.nameSw),
+                            style: TextStyle(
+                                color: c.text, fontWeight: FontWeight.w600)),
+                        Text(
+                          [
+                            tr(context, 'Made for ${m.owner}',
+                                'Kwa ${m.owner}'),
+                            if (m.access.isNotEmpty)
+                              tr(context, 'also ${m.access.join(', ')}',
+                                  'pia ${m.access.join(', ')}'),
+                          ].join(' · '),
+                          style: TextStyle(color: c.muted, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+                    child: _busy.contains(m.key)
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : TextButton(
+                            onPressed: () => _openTo(m),
+                            child: Text(tr(context, 'Open to…', 'Fungua kwa…')),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}

@@ -5,7 +5,8 @@ import '/app/config.dart';
 import '/app/router.dart';
 import '/app/theme.dart';
 import '/backend/supabase.dart';
-import '/modules/church_modules_screen.dart';
+import '/admin/admin_repository.dart';
+import '/admin/admin_screens.dart';
 import '/modules/modules.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
@@ -36,6 +37,9 @@ class _HomeRouteState extends State<HomeRoute> {
   /// not flash before they are sent on.
   bool _resuming = false;
 
+  /// What this person administers, beyond their own church.
+  AdminRoles? _roles;
+
   @override
   void initState() {
     super.initState();
@@ -47,17 +51,31 @@ class _HomeRouteState extends State<HomeRoute> {
       _checkedOnLaunch = true;
       _resuming = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _resume());
+    } else if (signedIn || OnboardingRepository.instance.isSample) {
+      _loadRoles();
     }
+  }
+
+  Future<void> _loadRoles() async {
+    try {
+      final roles = await AdminRepository.instance.roles();
+      if (mounted) setState(() => _roles = roles);
+    } catch (_) {}
   }
 
   Future<void> _resume() async {
     // Offline or slow: show Home after a few seconds anyway.
     await _session.sync().timeout(const Duration(seconds: 6), onTimeout: () {});
+    await _loadRoles().timeout(const Duration(seconds: 4), onTimeout: () {});
     if (!mounted) return;
     final state = _session.serverState;
     final route =
         state == null ? null : nextOnboardingRoute(state, _session.intent);
-    if (route != null && route != HomeRoute.routeName) {
+    // Organisation admins and the ChurchFleva team need not belong to a
+    // church to use the app: no "Find your church" for them.
+    final adminWithoutChurch = (_roles?.verifies ?? false) &&
+        (route == OnbRoutes.findChurch || route == OnbRoutes.createChurch);
+    if (route != null && route != HomeRoute.routeName && !adminWithoutChurch) {
       context.goNamed(route);
     } else {
       setState(() => _resuming = false);
@@ -102,7 +120,8 @@ class _HomeRouteState extends State<HomeRoute> {
             churchName: church?.name ?? 'KLPT Bethelehemu Boko',
             churchLogoUrl: AppImages.churchLogo,
             profileComplete: state?.profileComplete ?? true,
-            hasAdminRole: state?.isChurchAdmin ?? true,
+            hasAdminRole:
+                (state?.isChurchAdmin ?? true) || (_roles?.any ?? false),
             hiddenModules: Modules.hidden,
             isChurchVerified: church?.isVerified ?? false,
             semanticColor: AppColors.of(context).semantic,
@@ -127,7 +146,7 @@ class _HomeRouteState extends State<HomeRoute> {
             onNavigateGiving: () async {},
             onNavigatePrayer: () async {},
             onNavigateAdmin: () async {
-              await context.pushNamed(ChurchModulesScreen.routeName);
+              await context.pushNamed(AdminHubScreen.routeName);
               // Show or hide what was switched on or off.
               if (mounted) setState(() {});
             },

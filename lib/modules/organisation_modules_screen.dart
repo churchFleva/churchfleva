@@ -81,19 +81,32 @@ class _OrganisationModulesScreenState extends State<OrganisationModulesScreen> {
   bool _notAllowed = false;
   final Set<String> _busy = {};
 
-  String get _domainId =>
-      OnboardingSession.instance.church?.domainId ?? 'preview';
+  /// From the Admin hub (?domain=…&name=…), or the member's own church.
+  Map<String, String> _params = const {};
+  bool _started = false;
 
-  String _org(BuildContext context) {
-    final name = OnboardingSession.instance.church?.organisationShortName;
-    return name == null || name.isEmpty
-        ? tr(context, 'your organisation', 'uongozi wako')
-        : name;
+  String get _domainId =>
+      _params['domain'] ??
+      OnboardingSession.instance.church?.domainId ??
+      'preview';
+
+  String? get _orgName {
+    final name = _params['name'] ??
+        OnboardingSession.instance.church?.organisationShortName;
+    return name == null || name.isEmpty ? null : name;
   }
 
+  String _org(BuildContext context) =>
+      _orgName ?? tr(context, 'your organisation', 'uongozi wako');
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    try {
+      _params = GoRouterState.of(context).uri.queryParameters;
+    } catch (_) {}
     _load();
   }
 
@@ -201,9 +214,7 @@ class _OrganisationModulesScreenState extends State<OrganisationModulesScreen> {
 
     return OnboardingScaffold(
       onBack: () => context.safePop(),
-      title: OnboardingSession.instance.church?.organisationShortName
-                  .isNotEmpty ==
-              true
+      title: _orgName != null
           ? tr(context, '$org churches', 'Makanisa ya $org')
           : tr(context, 'Your churches', 'Makanisa yako'),
       subtitle: tr(

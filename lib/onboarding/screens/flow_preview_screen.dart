@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '/app/app.dart';
 import '/app/edition.dart';
+import '/admin/admin_repository.dart';
+import '/admin/admin_screens.dart';
 import '/app/router.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -210,6 +212,19 @@ class FlowPreviewScreen extends StatelessWidget {
       (
         'Church freedom (docs/modules.md)',
         [
+          _Scenario(
+            Icons.admin_panel_settings_outlined,
+            'Admin hub',
+            'Everything an admin looks after: modules, churches to verify, '
+                'organisation settings and the ChurchFleva team.',
+            () async {
+              OnboardingRepository.useSampleData();
+              SampleAdminRepository.shared.reset();
+              s.reset();
+              s.setMembership(await _boko(), RequestStatus.approved);
+              if (context.mounted) context.pushNamed(AdminHubScreen.routeName);
+            },
+          ),
           _Scenario(
             Icons.tune_rounded,
             'Church admin: modules',

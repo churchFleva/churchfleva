@@ -34,7 +34,31 @@ ask for it.
 ## What churches may change
 
 `domain_church_config.church_freedoms`: own words, guest access, logo and
-photo. Enforced as the editors for those arrive.
+photo. When an organisation turns one off, its churches' own choice is
+ignored wherever it is read (migration `20261123090000_church_freedoms_enforced.sql`):
+
+| Freedom off | Effect |
+| --- | --- |
+| `own_words` | A church's own words (`org_terms` rows for the church) are ignored; the organisation's apply |
+| `branding` | The church's own logo or photo is ignored; the organisation's logo, or initials, show |
+| `guest_access` | The church's own guest setting is ignored; the organisation's applies |
+
+`fn_church_may(church, freedom)` answers this; editors check it before
+saving.
+
+## Admin tools
+
+Home → Admin panel opens the Admin hub (`lib/admin/admin_screens.dart`),
+which shows each person what they look after (`my_admin_roles`):
+
+| Who | Sees |
+| --- | --- |
+| Church admin | What your church uses (modules) |
+| Organisation admin (denomination or HQ) | Churches to verify in their organisation (`pending_church_requests`, `decide_church`), and settings for all its churches |
+| ChurchFleva team (`system_roles` with `can_manage_churches` or `can_manage_domains`) | Every church to verify, module requests that reached ChurchFleva (`platform_feature_requests`), and special modules, which they can open to an organisation (`special_features`, `grant_feature_access`) |
+
+Organisation admins and the ChurchFleva team can use the app without
+belonging to a church: Home does not send them to Find your church.
 
 ## In the app
 
@@ -44,6 +68,5 @@ photo. Enforced as the editors for those arrive.
   modules that are off.
 - `ChurchModulesScreen` (church admins, from Home → Admin panel) and
   `OrganisationModulesScreen` (organisation admins).
-- ChurchFleva's own controls (catalogue, special modules, granting access,
-  `platform_feature_requests`) are database functions until the system admin
-  panel exists.
+- Adding a new module to the catalogue, or a new special module, is still
+  done in the database.
