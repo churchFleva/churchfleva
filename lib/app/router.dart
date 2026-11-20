@@ -84,6 +84,9 @@ GoRouter createRouter(AppStateNotifier appState) {
           TeamScreen.routeName, TeamScreen.routePath, () => const TeamScreen()),
       route(OrganisationsScreen.routeName, OrganisationsScreen.routePath,
           () => const OrganisationsScreen()),
+      route(OrganisationAdminsScreen.routeName,
+          OrganisationAdminsScreen.routePath,
+          () => const OrganisationAdminsScreen()),
       route(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           () => const ChurchModulesScreen()),
       route(

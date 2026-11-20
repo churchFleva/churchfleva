@@ -54,7 +54,7 @@ which shows each person what they look after (`my_admin_roles`):
 | Who | Sees |
 | --- | --- |
 | Church admin | What your church uses (modules) |
-| Organisation admin (denomination, independent church or ministry HQ) | Its own churches to verify (`pending_church_requests`, `decide_church`), and settings for all its churches |
+| Organisation admin (denomination, independent church or ministry HQ) | Its own churches to verify (`pending_church_requests`, `decide_church`), settings for all its churches, and its admins, where it adds or removes admins (`organisation_admins`, `appoint_organisation_admin`, `remove_organisation_admin`) |
 | ChurchFleva team (any active `system_roles` assignment) | New independent churches and ministries to verify (a system role with `can_verify_churches` or `can_manage_churches`); Organisations, with their admins and who has none yet, where they appoint an organisation's admin by the email or phone that person signed in with (`organisations_overview`, `appoint_organisation_admin`); module requests that reached ChurchFleva (`platform_feature_requests`); and special modules, which they can open to an organisation (`special_features`, `grant_feature_access`). The last three need `can_manage_churches` or `can_manage_domains` |
 
 **Who verifies a church.** Its own organisation: a denomination's admins
@@ -66,6 +66,17 @@ admin). ChurchFleva cannot decide a denomination's churches, change its
 settings or manage its churches' modules (`fn_may_decide_church`,
 `fn_is_domain_admin`). A denomination with no admin yet can't verify
 anything, so ChurchFleva appoints its first admin.
+
+**An organisation manages its own admins.** After ChurchFleva appoints the
+first admin, the organisation's admins add and remove each other (screen:
+*KLPT admins*, from the hub). They can't remove the last admin, so the
+organisation always has someone to verify its churches (`last_admin`).
+ChurchFleva can add or remove any organisation's admins, including the last
+one (to replace someone appointed by mistake); the organisation then shows
+"No admin yet" on the Organisations screen. A removed admin keeps their
+account and church. Every change is in the audit log
+(`organisation_admin_appointed`, `organisation_admin_removed`). Server
+checks: `supabase/tests/organisation_admins.sql`.
 
 **The ChurchFleva team stands outside every church.** Staff save their name
 once (the basic profile, which is how they are identified), then the app

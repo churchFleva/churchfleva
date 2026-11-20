@@ -43,6 +43,8 @@ void main() {
       r(TeamScreen.routeName, TeamScreen.routePath, const TeamScreen()),
       r(OrganisationsScreen.routeName, OrganisationsScreen.routePath,
           const OrganisationsScreen()),
+      r(OrganisationAdminsScreen.routeName, OrganisationAdminsScreen.routePath,
+          const OrganisationAdminsScreen()),
       r(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           const ChurchModulesScreen()),
       r(OrganisationModulesScreen.routeName, OrganisationModulesScreen.routePath,
@@ -67,6 +69,7 @@ void main() {
         VerifyChurchesScreen.routePath,
         TeamScreen.routePath,
         OrganisationsScreen.routePath,
+        OrganisationAdminsScreen.routePath,
       ]) {
         await show(t, path, size: size);
         expect(t.takeException(), isNull, reason: path);
@@ -82,6 +85,7 @@ void main() {
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
     expect(find.text('ChurchFleva team'), findsOneWidget);
     expect(find.text('Organisations'), findsOneWidget);
+    expect(find.text('KLPT admins'), findsOneWidget);
 
     await tap(t, find.text('Settings for all KLPT churches'));
     expect(find.text('KLPT churches'), findsOneWidget);
@@ -123,13 +127,48 @@ void main() {
     await show(t, OrganisationsScreen.routePath);
     expect(find.text('No admin yet'), findsOneWidget);
     expect(find.text('3 churches waiting for an admin'), findsOneWidget);
-    expect(find.text('Admins: Elias Kaaya'), findsOneWidget);
+    expect(find.text('Admins: Elias Kaaya, Anna Mushi'), findsOneWidget);
 
     await tap(t, find.text('Appoint admin'));
     await t.enterText(find.byType(TextField), 'pastor@tag.example');
     await tap(t, find.text('Make admin'));
     expect(find.text('No admin yet'), findsNothing);
     expect(find.text('Admins: Joseph Mwakyusa'), findsOneWidget);
+  });
+
+  testWidgets('remove an admin, then appoint a new one', (t) async {
+    await show(t, OrganisationsScreen.routePath);
+    await tap(t, find.text('Admins').last); // VCC, last in the list
+    expect(find.text('VCC admins'), findsOneWidget);
+    expect(find.text('Grace Massawe'), findsOneWidget);
+    expect(find.text('grace@vcc.example'), findsOneWidget);
+
+    await tap(t, find.byTooltip('Remove'));
+    expect(find.text('Remove Grace Massawe?'), findsOneWidget);
+    await tap(t, find.widgetWithText(FilledButton, 'Remove'));
+    expect(find.text('Grace Massawe'), findsNothing);
+    expect(find.textContaining('VCC has no admin'), findsOneWidget);
+
+    await tap(t, find.text('Add admin'));
+    await t.enterText(find.byType(TextField), '+255 713 000 555');
+    await tap(t, find.text('Make admin'));
+    expect(find.text('Joseph Mwakyusa'), findsOneWidget);
+    expect(find.textContaining('VCC has no admin'), findsNothing);
+  });
+
+  testWidgets('an organisation admin steps down and is taken back to the hub',
+      (t) async {
+    await show(t, AdminHubScreen.routePath);
+    await tap(t, find.text('KLPT admins'));
+    expect(find.text('Anna Mushi (you)'), findsOneWidget);
+    expect(find.text('Elias Kaaya'), findsOneWidget);
+
+    await tap(t, find.byTooltip('Remove').last); // Anna, second
+    expect(find.text('Stop being an admin of KLPT?'), findsOneWidget);
+    await tap(t, find.widgetWithText(FilledButton, 'Remove'));
+    expect(find.text('Settings for all KLPT churches'), findsOneWidget);
+    expect(find.text('Anna Mushi is no longer an admin of KLPT.'),
+        findsOneWidget);
   });
 
   test('ChurchFleva staff go to the Admin hub, not "Find your church"', () {

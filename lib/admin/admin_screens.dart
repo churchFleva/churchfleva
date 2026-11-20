@@ -120,6 +120,17 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
                 queryParameters: {'domain': id, 'name': name},
               ),
             ),
+          for (final (id, name) in roles.organisations)
+            _HubRow(
+              icon: Icons.manage_accounts_outlined,
+              title: tr(context, '$name admins', 'Wasimamizi wa $name'),
+              subtitle: tr(context, 'Who manages $name',
+                  'Wanaosimamia $name'),
+              onTap: () => context.pushNamed(
+                OrganisationAdminsScreen.routeName,
+                queryParameters: {'domain': id, 'name': name},
+              ),
+            ),
           if (roles.platform)
             _HubRow(
               icon: Icons.domain_rounded,
@@ -769,16 +780,13 @@ class _OrganisationsScreenState extends State<OrganisationsScreen> {
   }
 
   Future<void> _appoint(OrganisationSummary o) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (_) => _AppointDialog(organisation: o),
-    );
-    if (name == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr(context, '$name is now an admin of ${o.shortName}.',
-          '$name sasa ni msimamizi wa ${o.shortName}.')),
-    ));
-    _load();
+    if (await _appointAdmin(context, o.id, o.shortName)) _load();
+  }
+
+  Future<void> _openAdmins(OrganisationSummary o) async {
+    await context.pushNamed(OrganisationAdminsScreen.routeName,
+        queryParameters: {'domain': o.id, 'name': o.shortName});
+    if (mounted) _load();
   }
 
   @override
@@ -855,10 +863,11 @@ class _OrganisationsScreenState extends State<OrganisationsScreen> {
                     constraints: BoxConstraints(
                         maxWidth: MediaQuery.sizeOf(context).width * 0.4),
                     child: TextButton(
-                      onPressed: () => _appoint(o),
+                      onPressed: () =>
+                          o.admins.isEmpty ? _appoint(o) : _openAdmins(o),
                       child: Text(o.admins.isEmpty
                           ? tr(context, 'Appoint admin', 'Weka msimamizi')
-                          : tr(context, 'Add admin', 'Ongeza')),
+                          : tr(context, 'Admins', 'Wasimamizi')),
                     ),
                   ),
                 ],
@@ -869,12 +878,211 @@ class _OrganisationsScreenState extends State<OrganisationsScreen> {
   }
 }
 
+/// Asks for the new admin's email or phone and appoints them. Shows who was
+/// appointed, and returns whether anyone was.
+Future<bool> _appointAdmin(
+    BuildContext context, String domainId, String shortName) async {
+  final name = await showDialog<String>(
+    context: context,
+    builder: (_) => _AppointDialog(domainId: domainId, shortName: shortName),
+  );
+  if (name == null || !context.mounted) return false;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(tr(context, '$name is now an admin of $shortName.',
+        '$name sasa ni msimamizi wa $shortName.')),
+  ));
+  return true;
+}
+
+/// One organisation's admins: add or remove them. For ChurchFleva and the
+/// organisation's own admins (?domain=…&name=…). The organisation's own
+/// admins can't remove the last one; the server says so (`last_admin`).
+class OrganisationAdminsScreen extends StatefulWidget {
+  const OrganisationAdminsScreen({super.key});
+
+  static const routeName = 'organisationAdmins';
+  static const routePath = '/organisation/admins';
+
+  @override
+  State<OrganisationAdminsScreen> createState() =>
+      _OrganisationAdminsScreenState();
+}
+
+class _OrganisationAdminsScreenState extends State<OrganisationAdminsScreen> {
+  final _repo = AdminRepository.instance;
+  Map<String, String> _params = const {};
+  bool _started = false;
+  List<OrganisationAdmin>? _list;
+  final Set<String> _busy = {};
+
+  String get _domainId => _params['domain'] ?? 'preview';
+  String get _name => _params['name'] ?? 'KLPT';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    try {
+      _params = GoRouterState.of(context).uri.queryParameters;
+    } catch (_) {}
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list =
+        await runGuarded(context, () => _repo.organisationAdmins(_domainId));
+    if (mounted) setState(() => _list = list ?? const []);
+  }
+
+  Future<void> _add() async {
+    if (await _appointAdmin(context, _domainId, _name)) _load();
+  }
+
+  Future<void> _remove(OrganisationAdmin a) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(a.isMe
+            ? tr(context, 'Stop being an admin of $_name?',
+                'Uache kuwa msimamizi wa $_name?')
+            : tr(context, 'Remove ${a.name}?', 'Mwondoe ${a.name}?')),
+        content: Text(a.isMe
+            ? tr(
+                context,
+                "You keep your account and your church, but you won't manage "
+                    '$_name any more.',
+                'Unabaki na akaunti na kanisa lako, lakini hutasimamia '
+                    '$_name tena.')
+            : tr(
+                context,
+                'They keep their account and their church, but stop managing '
+                    '$_name.',
+                'Anabaki na akaunti na kanisa lake, lakini anaacha kusimamia '
+                    '$_name.')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(tr(context, 'Cancel', 'Ghairi')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(tr(context, 'Remove', 'Ondoa')),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _busy.add(a.id));
+    final ok = await runGuarded(context, () async {
+      await _repo.removeAdmin(_domainId, a.id);
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => _busy.remove(a.id));
+    if (ok != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(tr(context, '${a.name} is no longer an admin of $_name.',
+          '${a.name} si msimamizi wa $_name tena.')),
+    ));
+    // Someone who removed themselves can't manage this any more.
+    if (a.isMe) {
+      context.safePop();
+    } else {
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final list = _list;
+    return OnboardingScaffold(
+      onBack: () => context.safePop(),
+      title: tr(context, '$_name admins', 'Wasimamizi wa $_name'),
+      subtitle: tr(
+        context,
+        'They verify $_name churches and set the settings for all of them.',
+        'Wanathibitisha makanisa ya $_name na kuweka mipangilio yake yote.',
+      ),
+      children: [
+        if (list == null)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          if (list.isEmpty)
+            InfoBanner(
+              text: tr(
+                  context,
+                  '$_name has no admin, so nobody can verify its churches.',
+                  '$_name haina msimamizi, hivyo hakuna anayeweza '
+                      'kuthibitisha makanisa yake.'),
+            ),
+          for (final a in list)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: c.line))),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.isMe
+                              ? tr(context, '${a.name} (you)',
+                                  '${a.name} (wewe)')
+                              : a.name,
+                          style: TextStyle(
+                              color: c.text,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600),
+                        ),
+                        if (a.contact.isNotEmpty)
+                          Text(a.contact,
+                              style: TextStyle(color: c.muted, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  if (_busy.contains(a.id))
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2)),
+                    )
+                  else
+                    IconButton(
+                      tooltip: tr(context, 'Remove', 'Ondoa'),
+                      onPressed: () => _remove(a),
+                      icon: Icon(Icons.person_remove_outlined, color: c.muted),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _add,
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: Text(tr(context, 'Add admin', 'Ongeza msimamizi')),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// Asks for the email or phone the new admin signed in with. Pops their
 /// name once appointed.
 class _AppointDialog extends StatefulWidget {
-  const _AppointDialog({required this.organisation});
+  const _AppointDialog({required this.domainId, required this.shortName});
 
-  final OrganisationSummary organisation;
+  final String domainId;
+  final String shortName;
 
   @override
   State<_AppointDialog> createState() => _AppointDialogState();
@@ -895,7 +1103,7 @@ class _AppointDialogState extends State<_AppointDialog> {
     final name = await runGuarded(
         context,
         () => AdminRepository.instance
-            .appointAdmin(widget.organisation.id, _contact.text.trim()));
+            .appointAdmin(widget.domainId, _contact.text.trim()));
     if (!mounted) return;
     setState(() => _busy = false);
     if (name != null) Navigator.of(context).pop(name);
@@ -903,8 +1111,8 @@ class _AppointDialogState extends State<_AppointDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(tr(context, 'Admin for ${widget.organisation.shortName}',
-            'Msimamizi wa ${widget.organisation.shortName}')),
+        title: Text(tr(context, 'Admin for ${widget.shortName}',
+            'Msimamizi wa ${widget.shortName}')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
