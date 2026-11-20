@@ -165,6 +165,34 @@ class OrganisationSummary {
       );
 }
 
+/// One admin of an organisation (`organisation_admins`).
+@immutable
+class OrganisationAdmin {
+  const OrganisationAdmin({
+    required this.id,
+    required this.name,
+    required this.contact,
+    this.isMe = false,
+  });
+
+  final String id;
+  final String name;
+
+  /// The email or phone they sign in with.
+  final String contact;
+
+  /// The signed-in person.
+  final bool isMe;
+
+  factory OrganisationAdmin.fromJson(Map<String, dynamic> j) =>
+      OrganisationAdmin(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        contact: j['contact'] as String? ?? '',
+        isMe: j['is_me'] == true,
+      );
+}
+
 /// Admin tools: verifying churches and the ChurchFleva team's inbox.
 abstract class AdminRepository {
   static AdminRepository get instance => OnboardingRepository.instance.isSample
@@ -189,8 +217,16 @@ abstract class AdminRepository {
   Future<List<OrganisationSummary>> organisations();
 
   /// Makes the person who signed in with [contact] (email or phone) an
-  /// admin of the organisation. Returns their name.
+  /// admin of the organisation. Returns their name. ChurchFleva or the
+  /// organisation's own admins.
   Future<String> appointAdmin(String domainId, String contact);
+
+  /// The organisation's admins. ChurchFleva or its own admins.
+  Future<List<OrganisationAdmin>> organisationAdmins(String domainId);
+
+  /// Stops [personId] being an admin of the organisation. Its own admins
+  /// can't remove the last one (`last_admin`); ChurchFleva can.
+  Future<void> removeAdmin(String domainId, String personId);
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -249,6 +285,18 @@ class SupabaseAdminRepository implements AdminRepository {
         {'p_domain': domainId, 'p_contact': contact});
     return ((r as Map?)?['name'] as String?) ?? contact;
   }
+
+  @override
+  Future<List<OrganisationAdmin>> organisationAdmins(String domainId) async => [
+        for (final j in _list(
+            await _db.rpc('organisation_admins', {'p_domain': domainId})))
+          OrganisationAdmin.fromJson(j)
+      ];
+
+  @override
+  Future<void> removeAdmin(String domainId, String personId) =>
+      _db.rpc<dynamic>('remove_organisation_admin',
+          {'p_domain': domainId, 'p_person': personId});
 }
 
 /// Sample data for the design preview: the test account is on every team.
@@ -262,8 +310,24 @@ class SampleAdminRepository implements AdminRepository {
   final List<FeatureRequest> _requests = [];
   final Map<String, List<String>> _access = {};
   final List<OrganisationSummary> _orgs = [];
+  final Map<String, List<OrganisationAdmin>> _admins = {};
 
   void reset() {
+    _admins
+      ..clear()
+      ..['preview'] = const [
+        OrganisationAdmin(
+            id: 'p-elias', name: 'Elias Kaaya', contact: 'bishop@klpt.example'),
+        OrganisationAdmin(
+            id: 'p-me',
+            name: 'Anna Mushi',
+            contact: '+255713000444',
+            isMe: true),
+      ]
+      ..['vcc'] = const [
+        OrganisationAdmin(
+            id: 'p-grace', name: 'Grace Massawe', contact: 'grace@vcc.example'),
+      ];
     _churches
       ..clear()
       ..addAll(const [
@@ -406,23 +470,49 @@ class SampleAdminRepository implements AdminRepository {
   Future<List<OrganisationSummary>> organisations() async {
     await Future<void>.delayed(_delay);
     if (_orgs.isEmpty) reset();
-    return List.of(_orgs);
+    return [
+      for (final o in _orgs)
+        OrganisationSummary(
+          id: o.id,
+          name: o.name,
+          shortName: o.shortName,
+          kind: o.kind,
+          admins: [for (final a in _admins[o.id] ?? const []) a.name],
+          waiting: o.waiting,
+        ),
+    ];
   }
 
   @override
   Future<String> appointAdmin(String domainId, String contact) async {
     await Future<void>.delayed(_delay);
     const name = 'Joseph Mwakyusa';
-    final i = _orgs.indexWhere((o) => o.id == domainId);
-    final o = _orgs[i];
-    _orgs[i] = OrganisationSummary(
-      id: o.id,
-      name: o.name,
-      shortName: o.shortName,
-      kind: o.kind,
-      admins: [...o.admins, name],
-      waiting: o.waiting,
-    );
+    (_admins[domainId] ??= []).add(OrganisationAdmin(
+        id: 'p-joseph-${_admins[domainId]!.length}',
+        name: name,
+        contact: contact));
     return name;
+  }
+
+  @override
+  Future<List<OrganisationAdmin>> organisationAdmins(String domainId) async {
+    await Future<void>.delayed(_delay);
+    if (_orgs.isEmpty) reset();
+    return List.of(_admins[domainId] ?? const []);
+  }
+
+  /// The sample account is on the ChurchFleva team, so it may remove the
+  /// last admin too.
+  @override
+  Future<void> removeAdmin(String domainId, String personId) async {
+    await Future<void>.delayed(_delay);
+    final list = _admins[domainId] ?? [];
+    if (!list.any((a) => a.id == personId)) {
+      throw const OnboardingException('not_admin');
+    }
+    _admins[domainId] = [
+      for (final a in list)
+        if (a.id != personId) a
+    ];
   }
 }

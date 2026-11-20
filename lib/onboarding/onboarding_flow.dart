@@ -70,6 +70,12 @@ String friendlyError(BuildContext context, Object error) {
         'Zaidi ya mtu mmoja analingana. Tumia barua pepe yake.'),
     'already_admin' => tr(context, 'They are already an admin there.',
         'Tayari ni msimamizi hapo.'),
+    'last_admin' => tr(
+        context,
+        'Every organisation needs an admin. Add another admin first.',
+        'Kila shirika linahitaji msimamizi. Ongeza msimamizi mwingine kwanza.'),
+    'not_admin' => tr(context, 'They are no longer an admin there.',
+        'Si msimamizi tena hapo.'),
     'organisation_not_set_up' => tr(
         context,
         'This organisation has no structure yet. Set up its levels first.',
