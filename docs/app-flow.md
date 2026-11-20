@@ -100,7 +100,7 @@ follows. Home must answer, within 3 seconds, what is happening at church today.
 ## Directory
 
 Reached from the Home card or the drawer. Browses the whole org tree from cell
-to national.
+to national. Built as described in [directory.md](directory.md).
 
 - **Domain or level view:** the level's leadership (for example National Overseer and General Secretary) and its child nodes with church counts. **No member list** above church level.
 - **Church profile:** verified badge, location and distance, Call and Map buttons, service schedule, leadership, "Request to join".

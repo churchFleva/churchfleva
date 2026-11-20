@@ -7,6 +7,7 @@ import '/app/theme.dart';
 import '/backend/supabase.dart';
 import '/admin/admin_repository.dart';
 import '/admin/admin_screens.dart';
+import '/directory/directory_screens.dart';
 import '/modules/modules.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
@@ -139,7 +140,8 @@ class _HomeRouteState extends State<HomeRoute> {
             onNavigateEventDetail: (eventId) async {},
             onNavigateEventsAll: () async {},
             onNavigateNewsAll: () async {},
-            onNavigateDirectory: () => comingSoon('Directory'),
+            onNavigateDirectory: () async =>
+                context.pushNamed(DirectoryScreen.routeName),
             onNavigateEvangelism: () async {},
             onNavigateQuiz: () async {},
             onNavigateLibrary: () async {},

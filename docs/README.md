@@ -36,6 +36,7 @@ Until the product owner settles an item there, follow the rule above.
 | [content-and-media.md](content-and-media.md) | Block editor, media JSONB, sermons, news, Word of the Day, publishing and approval |
 | [messaging.md](messaging.md) | Chat types, E2E encryption, key management |
 | [app-flow.md](app-flow.md) | Navigation, screens, home, directory, community, chat, edge states, key workflows |
+| [directory.md](directory.md) | The Directory: leaders, members, churches and profiles, and who sees what |
 | [billing.md](billing.md) | Church subscriptions, trial, grace, pricing, evMark, billing gates |
 | [architecture.md](architecture.md) | Tech stack, offline-first, performance targets, multi-tenancy, feature flags, scaling |
 | [data-model.md](data-model.md) | Schema sections, cross-cutting design decisions, triggers |

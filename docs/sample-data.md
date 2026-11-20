@@ -8,6 +8,7 @@ before KLPT's real data is loaded.
 | --- | --- |
 | `supabase/sample_live.sql` | Organisations, churches, member records without logins, and module settings (copied from `supabase/seed.sql`) |
 | `supabase/sample_live_accounts.sql` | Five sign-ins with their roles, created without a password |
+| `supabase/sample_live_directory.sql` | Directory: KLPT's leadership titles and leaders, 18 more people (mostly at Boko) with mixed privacy settings, department, group and cell leaders, and the Mollel family |
 | `supabase/sample_live_remove.sql` | Removes all of it, and everything made with it |
 
 Run any of them with the Supabase CLI (no Docker or database password
@@ -74,8 +75,26 @@ audit log names (for example one that approved a member) can't be deleted.
 Instead it loses its sign-in, roles and memberships, and its name, email and
 phone are replaced with "Removed sample".
 
-Load order: `sample_live.sql`, then `sample_live_accounts.sql`. Both can be
-loaded again after removing.
+Load order: `sample_live.sql`, then `sample_live_accounts.sql`, then
+`sample_live_directory.sql`. If the sign-ins exist when the directory sample
+loads, `admin.boko@` becomes Boko's Senior Pastor and `bishop.klpt@` the Bishop
+of Dar es Salaam. All can be loaded again after removing. The same files load
+into the local database with `db query --local -f …`.
+
+## Directory
+
+| Who | Is |
+| --- | --- |
+| Gideon Mwakalinga, Lucy Temba, Abel Nyirenda | KLPT's Presiding Bishop, General Secretary and National Treasurer |
+| Elias Kaaya (`bishop.klpt@`), Thomas Mrema, Paulo Mwita | Bishops of Dar es Salaam, Pwani and Morogoro |
+| Samson Mollel (`admin.boko@`), Ruth Mbwambo | Boko's Senior and Assistant Pastor |
+| Grace Anna Mollel, Daudi Swai; Joseph Mollel, Neema Kileo; Agnes Mushi | Boko's Elders; Deacons; Church Secretary |
+| Halima Juma, Peter Swai, Rehema Kisanga, Neema Kileo | Leaders of Boko's four cells |
+| Daniel Mushi, Ruth Kimaro, Peter Massawe, John Shirima | Senior Pastors of the other KLPT churches |
+
+Privacy to try: Peter Swai keeps his phone, birthday and address private;
+Halima Juma's phone is for leaders only; Gideon Mwakalinga and the Senior
+Pastors share their phone publicly.
 
 ## Things to know
 
