@@ -5,7 +5,10 @@ import 'package:church_f_leva/app/theme.dart';
 import 'package:church_f_leva/modules/church_modules_screen.dart';
 import 'package:church_f_leva/modules/modules_repository.dart';
 import 'package:church_f_leva/modules/organisation_modules_screen.dart';
+import 'package:church_f_leva/onboarding/models.dart';
+import 'package:church_f_leva/onboarding/onboarding_flow.dart';
 import 'package:church_f_leva/onboarding/onboarding_repository.dart';
+import 'package:church_f_leva/onboarding/onboarding_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +41,8 @@ void main() {
       r(VerifyChurchesScreen.routeName, VerifyChurchesScreen.routePath,
           const VerifyChurchesScreen()),
       r(TeamScreen.routeName, TeamScreen.routePath, const TeamScreen()),
+      r(OrganisationsScreen.routeName, OrganisationsScreen.routePath,
+          const OrganisationsScreen()),
       r(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           const ChurchModulesScreen()),
       r(OrganisationModulesScreen.routeName, OrganisationModulesScreen.routePath,
@@ -61,6 +66,7 @@ void main() {
         AdminHubScreen.routePath,
         VerifyChurchesScreen.routePath,
         TeamScreen.routePath,
+        OrganisationsScreen.routePath,
       ]) {
         await show(t, path, size: size);
         expect(t.takeException(), isNull, reason: path);
@@ -75,6 +81,7 @@ void main() {
     expect(find.text('2 waiting'), findsOneWidget);
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
     expect(find.text('ChurchFleva team'), findsOneWidget);
+    expect(find.text('Organisations'), findsOneWidget);
 
     await tap(t, find.text('Settings for all KLPT churches'));
     expect(find.text('KLPT churches'), findsOneWidget);
@@ -83,8 +90,10 @@ void main() {
   testWidgets('verify one church, decline another with a reason', (t) async {
     await show(t, VerifyChurchesScreen.routePath);
     expect(find.text('KLPT Tegeta'), findsOneWidget);
-    expect(find.textContaining('A new independent church or ministry'),
-        findsOneWidget);
+    final newOrg = find.textContaining('A new independent church or ministry');
+    await t.scrollUntilVisible(newOrg, 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(newOrg, findsOneWidget);
 
     await tap(t, find.text('Verify'));
     expect(find.text('KLPT Tegeta'), findsNothing);
@@ -107,5 +116,28 @@ void main() {
     await tap(t, find.text('Open to…'));
     await tap(t, find.text('VCC'));
     expect(find.textContaining('also VCC'), findsOneWidget);
+  });
+
+  testWidgets('the team gives an organisation with no admin its first admin',
+      (t) async {
+    await show(t, OrganisationsScreen.routePath);
+    expect(find.text('No admin yet'), findsOneWidget);
+    expect(find.text('3 churches waiting for an admin'), findsOneWidget);
+    expect(find.text('Admins: Elias Kaaya'), findsOneWidget);
+
+    await tap(t, find.text('Appoint admin'));
+    await t.enterText(find.byType(TextField), 'pastor@tag.example');
+    await tap(t, find.text('Make admin'));
+    expect(find.text('No admin yet'), findsNothing);
+    expect(find.text('Admins: Joseph Mwakyusa'), findsOneWidget);
+  });
+
+  test('ChurchFleva staff go to the Admin hub, not "Find your church"', () {
+    const staff = OnboardingState(personId: 'p', isStaff: true);
+    expect(nextOnboardingRoute(staff, OnboardingIntent.joinChurch),
+        AdminHubScreen.routeName);
+    const member = OnboardingState(personId: 'p');
+    expect(nextOnboardingRoute(member, OnboardingIntent.joinChurch),
+        isNot(AdminHubScreen.routeName));
   });
 }

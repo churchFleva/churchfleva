@@ -404,7 +404,12 @@ class OnboardingState {
     this.submittedChurch,
     this.churchStatus,
     this.churchReason,
+    this.isStaff = false,
   });
+
+  /// On the ChurchFleva team: outside every church, so never asked to
+  /// find one.
+  final bool isStaff;
 
   /// The person's own record; null until the basic profile is saved (or a
   /// claimed record is approved).

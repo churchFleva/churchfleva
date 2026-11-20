@@ -70,14 +70,17 @@ void main() {
         .whereType<GoRoute>()
         .map((r) => r.path)
         .toSet();
-    expect(paths, {
-      '/',
-      '/homePage',
-      '/onsplash',
-      '/pilot',
-      '/completeProfile',
-      '/authentication',
-    });
+    // New screens add routes; the FlutterFlow ones must all stay.
+    expect(
+        paths,
+        containsAll(const {
+          '/',
+          '/homePage',
+          '/onsplash',
+          '/pilot',
+          '/completeProfile',
+          '/authentication',
+        }));
     router.dispose();
   });
 }

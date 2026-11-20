@@ -253,6 +253,7 @@ insert into public.guardians (guardian_id, dependant_id) values
 --   bishop.klpt@local.test  KLPT domain admin (verifies new churches)
 --   member@local.test       A login with no profile yet (starts at the basic profile)
 --   verifier@local.test     ChurchFleva team: verifies independent churches and ministries
+--   admin.vcc@local.test    Admin of Victory Christian Centre (an independent church)
 do $$
 declare
   u record;
@@ -261,7 +262,8 @@ begin
     ('00000000-0000-4000-f000-000000000001'::uuid, 'admin.boko@local.test'),
     ('00000000-0000-4000-f000-000000000002'::uuid, 'bishop.klpt@local.test'),
     ('00000000-0000-4000-f000-000000000003'::uuid, 'member@local.test'),
-    ('00000000-0000-4000-f000-000000000004'::uuid, 'verifier@local.test')) as t(id, email)
+    ('00000000-0000-4000-f000-000000000004'::uuid, 'verifier@local.test'),
+    ('00000000-0000-4000-f000-000000000005'::uuid, 'admin.vcc@local.test')) as t(id, email)
   loop
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                             raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -288,7 +290,10 @@ insert into public.users (id, auth_user_id, record_source, public_id, first_name
    null, '00000000-0000-4000-a000-000000000001', 'not_connected', true),
   ('00000000-0000-4000-e000-000000000104', '00000000-0000-4000-f000-000000000004', 'self', 'CF-VERIF1',
    'Neema', 'Shayo', 'Shayo', 'Neema Shayo', 'Neema Shayo', 2, 'verifier@local.test', true,
-   null, null, 'not_connected', true);
+   null, null, 'not_connected', true),
+  ('00000000-0000-4000-e000-000000000105', '00000000-0000-4000-f000-000000000005', 'self', 'CF-VCCAD1',
+   'Grace', 'Massawe', 'Massawe', 'Grace Massawe', 'Pastor Grace Massawe', 2, 'admin.vcc@local.test', true,
+   null, '00000000-0000-4000-a000-000000000004', 'not_connected', true);
 
 -- The ChurchFleva team role that verifies new organisations' churches.
 insert into public.system_roles (id, name, code, description, can_verify_churches, can_manage_churches)
@@ -315,4 +320,5 @@ insert into public.memberships (user_id, church_id, domain_id, status, is_admin,
    '00000000-0000-4000-a000-000000000001', 'verified', true, 3);
 
 insert into public.org_unit_roles (user_id, unit_id, role_category_id) values
-  ('00000000-0000-4000-e000-000000000102', '00000000-0000-4000-c000-000000000100', 2);
+  ('00000000-0000-4000-e000-000000000102', '00000000-0000-4000-c000-000000000100', 2),
+  ('00000000-0000-4000-e000-000000000105', '00000000-0000-4000-c000-000000000400', 2);

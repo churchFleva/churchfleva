@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '/admin/admin_screens.dart';
 import '/app/router.dart';
 import '/routes/home_route.dart';
 import 'l10n.dart';
@@ -52,12 +53,29 @@ String friendlyError(BuildContext context, Object error) {
         context,
         'Your organisation decides this one. You can ask them to unlock it.',
         'Hili linaamuliwa na uongozi wako. Unaweza kuwaomba walifungue.'),
-    'already_requested' => tr(context, 'You have already asked for this.',
-        'Tayari umeshaomba hili.'),
+    'already_requested' => tr(
+        context, 'You have already asked for this.', 'Tayari umeshaomba hili.'),
     'not_allowed' => tr(context, "You don't have permission to do that.",
         'Huna ruhusa ya kufanya hivyo.'),
-    'title_required' =>
-      tr(context, 'Give it a short name.', 'Lipe jina fupi.'),
+    'title_required' => tr(context, 'Give it a short name.', 'Lipe jina fupi.'),
+    'person_not_found' => tr(
+        context,
+        'Nobody has signed in with that. Ask them to open the app and save '
+            'their name first.',
+        'Hakuna aliyeingia kwa hiyo. Mwombe afungue programu na ahifadhi '
+            'jina lake kwanza.'),
+    'person_ambiguous' => tr(
+        context,
+        'More than one person matches. Use their email instead.',
+        'Zaidi ya mtu mmoja analingana. Tumia barua pepe yake.'),
+    'already_admin' => tr(context, 'They are already an admin there.',
+        'Tayari ni msimamizi hapo.'),
+    'organisation_not_set_up' => tr(
+        context,
+        'This organisation has no structure yet. Set up its levels first.',
+        'Shirika hili halina muundo bado. Weka ngazi zake kwanza.'),
+    'contact_required' => tr(context, 'Enter their email or phone number.',
+        'Andika barua pepe au namba ya simu yake.'),
     _ => tr(context, 'Something went wrong. Please try again.',
         'Kuna hitilafu. Tafadhali jaribu tena.'),
   };
@@ -90,6 +108,13 @@ String nextOnboardingRoute(OnboardingState state, OnboardingIntent intent) {
     return state.linkStatus == null
         ? OnbRoutes.basicProfile
         : OnbRoutes.linkStatus;
+  }
+  // The ChurchFleva team stands outside every church: their home is the
+  // Admin hub, not "Find your church".
+  if (state.isStaff &&
+      state.membershipStatus == null &&
+      state.churchStatus == null) {
+    return AdminHubScreen.routeName;
   }
   // A church they asked to register, still under review or rejected.
   if (state.churchStatus != null &&

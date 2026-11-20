@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '/app/router.dart';
+import '/backend/supabase.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/modules.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -10,12 +11,17 @@ import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_session.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
+import '/routes/authentication_route.dart';
 import 'admin_repository.dart';
 
 /// Home → Admin panel: what this person may manage (docs/modules.md, "Admin
 /// tools"). Church admins see their church's modules; organisation admins
-/// see churches to verify and their churches' settings; the ChurchFleva team
-/// also sees module requests and special modules.
+/// verify their own churches and set their churches' settings; the
+/// ChurchFleva team verifies new organisations, appoints organisations'
+/// first admins, and handles module requests and special modules.
+///
+/// The ChurchFleva team belongs to no church, so for them this is home:
+/// there is nothing to go back to, and they sign out from here.
 class AdminHubScreen extends StatefulWidget {
   const AdminHubScreen({super.key});
 
@@ -53,9 +59,19 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     final session = OnboardingSession.instance;
     final ownChurch = session.serverState?.isChurchAdmin == true ||
         (roles?.churchIds.isNotEmpty ?? false);
+    final isHome = !context.canPop();
     return OnboardingScaffold(
-      onBack: () => context.safePop(),
-      title: tr(context, 'Admin', 'Usimamizi'),
+      onBack: isHome ? null : () => context.safePop(),
+      headerTrailing: isHome
+          ? TextButton.icon(
+              onPressed: _signOut,
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: Text(tr(context, 'Sign out', 'Toka')),
+            )
+          : null,
+      title: roles?.staff == true
+          ? tr(context, 'ChurchFleva admin', 'Usimamizi wa ChurchFleva')
+          : tr(context, 'Admin', 'Usimamizi'),
       subtitle: tr(context, 'What you look after.', 'Unachosimamia.'),
       children: [
         if (roles == null)
@@ -75,8 +91,11 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           if (roles.verifies)
             _HubRow(
               icon: Icons.verified_outlined,
-              title:
-                  tr(context, 'Churches to verify', 'Makanisa ya kuthibitisha'),
+              title: roles.organisations.isEmpty
+                  ? tr(context, 'New churches and ministries',
+                      'Makanisa na huduma mpya')
+                  : tr(context, 'Churches to verify',
+                      'Makanisa ya kuthibitisha'),
               subtitle: _toVerify == null
                   ? ''
                   : _toVerify == 0
@@ -103,6 +122,14 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             ),
           if (roles.platform)
             _HubRow(
+              icon: Icons.domain_rounded,
+              title: tr(context, 'Organisations', 'Mashirika'),
+              subtitle: tr(context, 'Their admins, and who has none yet',
+                  'Wasimamizi wao, na wasio na msimamizi bado'),
+              onTap: () => context.pushNamed(OrganisationsScreen.routeName),
+            ),
+          if (roles.platform)
+            _HubRow(
               icon: Icons.support_agent_rounded,
               title: tr(context, 'ChurchFleva team', 'Timu ya ChurchFleva'),
               subtitle: tr(context, 'Module requests and special modules',
@@ -117,6 +144,16 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
         ],
       ],
     );
+  }
+}
+
+extension on _AdminHubScreenState {
+  Future<void> _signOut() async {
+    try {
+      await Supabase.instance.client.auth.signOut();
+    } catch (_) {}
+    OnboardingSession.instance.reset();
+    if (mounted) context.goNamed(AuthenticationRoute.routeName);
   }
 }
 
@@ -261,6 +298,7 @@ class VerifyChurchesScreen extends StatefulWidget {
 class _VerifyChurchesScreenState extends State<VerifyChurchesScreen> {
   final _repo = AdminRepository.instance;
   List<PendingChurch>? _list;
+  AdminRoles? _roles;
   final Set<String> _busy = {};
 
   @override
@@ -270,6 +308,8 @@ class _VerifyChurchesScreenState extends State<VerifyChurchesScreen> {
   }
 
   Future<void> _load() async {
+    _roles ??= await runGuarded(context, _repo.roles);
+    if (!mounted) return;
     final list = await runGuarded(context, _repo.pendingChurches);
     if (mounted) setState(() => _list = list ?? const []);
   }
@@ -317,6 +357,21 @@ class _VerifyChurchesScreenState extends State<VerifyChurchesScreen> {
             'kama kuna jambo halieleweki.',
       ),
       children: [
+        if (_roles?.verifiesNew == true)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: InfoBanner(
+              text: tr(
+                context,
+                'ChurchFleva verifies new independent churches and ministries '
+                    'only. A church in a denomination, or a branch of a '
+                    'verified church, is verified by its own organisation.',
+                'ChurchFleva inathibitisha makanisa huru na huduma mpya tu. '
+                    'Kanisa lililo ndani ya dhehebu, au tawi la kanisa '
+                    'lililothibitishwa, linathibitishwa na uongozi wake.',
+              ),
+            ),
+          ),
         if (list == null)
           const Padding(
             padding: EdgeInsets.all(32),
@@ -683,4 +738,208 @@ class _TeamScreenState extends State<TeamScreen> {
       ],
     );
   }
+}
+
+/// Every organisation and its admins (ChurchFleva team). An organisation
+/// verifies its own churches; one with no admin yet can't, so ChurchFleva
+/// appoints its first admin here.
+class OrganisationsScreen extends StatefulWidget {
+  const OrganisationsScreen({super.key});
+
+  static const routeName = 'organisations';
+  static const routePath = '/admin/organisations';
+
+  @override
+  State<OrganisationsScreen> createState() => _OrganisationsScreenState();
+}
+
+class _OrganisationsScreenState extends State<OrganisationsScreen> {
+  final _repo = AdminRepository.instance;
+  List<OrganisationSummary>? _list;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final list = await runGuarded(context, _repo.organisations);
+    if (mounted) setState(() => _list = list ?? const []);
+  }
+
+  Future<void> _appoint(OrganisationSummary o) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _AppointDialog(organisation: o),
+    );
+    if (name == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(tr(context, '$name is now an admin of ${o.shortName}.',
+          '$name sasa ni msimamizi wa ${o.shortName}.')),
+    ));
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = OnbColors.of(context);
+    final list = _list;
+    return OnboardingScaffold(
+      onBack: () => context.safePop(),
+      title: tr(context, 'Organisations', 'Mashirika'),
+      subtitle: tr(
+        context,
+        'Each organisation verifies its own churches. One without an admin '
+            "can't, so give it its first admin.",
+        'Kila shirika linathibitisha makanisa yake. Lisilo na msimamizi '
+            'haliwezi, hivyo mpe msimamizi wake wa kwanza.',
+      ),
+      children: [
+        if (list == null)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (list.isEmpty)
+          Text(tr(context, 'No organisations yet.', 'Bado hakuna mashirika.'),
+              style: TextStyle(color: c.muted))
+        else
+          for (final o in list)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: c.line))),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(o.shortName,
+                            style: TextStyle(
+                                color: c.text,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600)),
+                        Text(o.name,
+                            style: TextStyle(color: c.muted, fontSize: 13)),
+                        const SizedBox(height: 4),
+                        Text(
+                          o.admins.isEmpty
+                              ? tr(context, 'No admin yet', 'Hakuna msimamizi')
+                              : tr(context, 'Admins: ${o.admins.join(', ')}',
+                                  'Wasimamizi: ${o.admins.join(', ')}'),
+                          style: TextStyle(
+                              color: o.admins.isEmpty ? c.warn : c.text,
+                              fontSize: 13.5,
+                              fontWeight: o.admins.isEmpty
+                                  ? FontWeight.w600
+                                  : FontWeight.w400),
+                        ),
+                        if (o.waiting > 0)
+                          Text(
+                            o.admins.isEmpty
+                                ? tr(
+                                    context,
+                                    '${o.waiting} churches waiting for an admin',
+                                    'Makanisa ${o.waiting} yanasubiri msimamizi')
+                                : tr(context, '${o.waiting} churches waiting',
+                                    'Makanisa ${o.waiting} yanasubiri'),
+                            style: TextStyle(color: c.muted, fontSize: 13),
+                          ),
+                      ],
+                    ),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+                    child: TextButton(
+                      onPressed: () => _appoint(o),
+                      child: Text(o.admins.isEmpty
+                          ? tr(context, 'Appoint admin', 'Weka msimamizi')
+                          : tr(context, 'Add admin', 'Ongeza')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// Asks for the email or phone the new admin signed in with. Pops their
+/// name once appointed.
+class _AppointDialog extends StatefulWidget {
+  const _AppointDialog({required this.organisation});
+
+  final OrganisationSummary organisation;
+
+  @override
+  State<_AppointDialog> createState() => _AppointDialogState();
+}
+
+class _AppointDialogState extends State<_AppointDialog> {
+  final _contact = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _contact.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() => _busy = true);
+    final name = await runGuarded(
+        context,
+        () => AdminRepository.instance
+            .appointAdmin(widget.organisation.id, _contact.text.trim()));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (name != null) Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr(context, 'Admin for ${widget.organisation.shortName}',
+            'Msimamizi wa ${widget.organisation.shortName}')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(
+                context,
+                'The email or phone they signed in with. They must have '
+                    'opened the app and saved their name.',
+                'Barua pepe au simu aliyoingia nayo. Lazima awe amefungua '
+                    'programu na kuhifadhi jina lake.',
+              ),
+              style: const TextStyle(fontSize: 13.5),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _contact,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: tr(context, 'Email or phone', 'Barua pepe au simu'),
+              ),
+              onSubmitted: (_) => _busy ? null : _submit(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: Text(tr(context, 'Cancel', 'Ghairi')),
+          ),
+          FilledButton(
+            onPressed: _busy ? null : _submit,
+            child: Text(tr(context, 'Make admin', 'Mfanye msimamizi')),
+          ),
+        ],
+      );
 }

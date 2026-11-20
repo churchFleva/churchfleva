@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '/modules/modules.dart';
+import '/onboarding/models.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/supabase_onboarding_repository.dart';
 
@@ -8,25 +9,37 @@ import '/onboarding/supabase_onboarding_repository.dart';
 @immutable
 class AdminRoles {
   const AdminRoles({
+    this.staff = false,
     this.platform = false,
+    this.verifiesNew = false,
     this.churchIds = const [],
     this.organisations = const [],
   });
 
-  /// On the ChurchFleva team.
+  /// On the ChurchFleva team: outside every church and organisation.
+  final bool staff;
+
+  /// Manages modules and appoints organisations' admins (ChurchFleva).
   final bool platform;
+
+  /// Verifies new independent churches and ministries (ChurchFleva).
+  final bool verifiesNew;
   final List<String> churchIds;
 
   /// Organisations they administer: (id, short name).
   final List<(String, String)> organisations;
 
-  bool get any => platform || churchIds.isNotEmpty || organisations.isNotEmpty;
+  bool get any =>
+      staff || platform || churchIds.isNotEmpty || organisations.isNotEmpty;
 
-  /// Who can verify churches: organisation admins and the ChurchFleva team.
-  bool get verifies => platform || organisations.isNotEmpty;
+  /// Who verifies churches: an organisation's own admins verify its
+  /// churches; ChurchFleva verifies only new organisations.
+  bool get verifies => verifiesNew || organisations.isNotEmpty;
 
   factory AdminRoles.fromJson(Map<String, dynamic> j) => AdminRoles(
+        staff: j['staff'] == true,
         platform: j['platform'] == true,
+        verifiesNew: j['verifies_new'] == true,
         churchIds: [
           for (final c in (j['church_ids'] as List?) ?? const []) '$c'
         ],
@@ -120,6 +133,38 @@ class SpecialModule {
       );
 }
 
+/// An organisation as the ChurchFleva team sees it (`organisations_overview`).
+@immutable
+class OrganisationSummary {
+  const OrganisationSummary({
+    required this.id,
+    required this.name,
+    required this.shortName,
+    required this.kind,
+    required this.admins,
+    required this.waiting,
+  });
+
+  final String id;
+  final String name;
+  final String shortName;
+  final OrganisationKind kind;
+  final List<String> admins;
+
+  /// Its churches waiting for verification, which only its admins decide.
+  final int waiting;
+
+  factory OrganisationSummary.fromJson(Map<String, dynamic> j) =>
+      OrganisationSummary(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        shortName: j['short_name'] as String? ?? '',
+        kind: OrganisationKind.fromCode(j['kind'] as String?),
+        admins: [for (final a in (j['admins'] as List?) ?? const []) '$a'],
+        waiting: (j['waiting'] as num?)?.toInt() ?? 0,
+      );
+}
+
 /// Admin tools: verifying churches and the ChurchFleva team's inbox.
 abstract class AdminRepository {
   static AdminRepository get instance => OnboardingRepository.instance.isSample
@@ -139,6 +184,13 @@ abstract class AdminRepository {
 
   /// Decides a module request that reached ChurchFleva.
   Future<void> decideTeamRequest(String id, bool approve, {String? reason});
+
+  /// Every organisation, its admins and churches waiting (ChurchFleva).
+  Future<List<OrganisationSummary>> organisations();
+
+  /// Makes the person who signed in with [contact] (email or phone) an
+  /// admin of the organisation. Returns their name.
+  Future<String> appointAdmin(String domainId, String contact);
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -184,6 +236,19 @@ class SupabaseAdminRepository implements AdminRepository {
   Future<void> decideTeamRequest(String id, bool approve, {String? reason}) =>
       _db.rpc<dynamic>('decide_feature_request',
           {'p_request': id, 'p_approve': approve, 'p_reason': reason});
+
+  @override
+  Future<List<OrganisationSummary>> organisations() async => [
+        for (final j in _list(await _db.rpc('organisations_overview')))
+          OrganisationSummary.fromJson(j)
+      ];
+
+  @override
+  Future<String> appointAdmin(String domainId, String contact) async {
+    final r = await _db.rpc<dynamic>('appoint_organisation_admin',
+        {'p_domain': domainId, 'p_contact': contact});
+    return ((r as Map?)?['name'] as String?) ?? contact;
+  }
 }
 
 /// Sample data for the design preview: the test account is on every team.
@@ -196,6 +261,7 @@ class SampleAdminRepository implements AdminRepository {
   final List<PendingChurch> _churches = [];
   final List<FeatureRequest> _requests = [];
   final Map<String, List<String>> _access = {};
+  final List<OrganisationSummary> _orgs = [];
 
   void reset() {
     _churches
@@ -244,6 +310,34 @@ class SampleAdminRepository implements AdminRepository {
     _access
       ..clear()
       ..['klpt_hymnal'] = [];
+    _orgs
+      ..clear()
+      ..addAll(const [
+        OrganisationSummary(
+          id: 'tag',
+          name: 'Tanzania Assemblies of God',
+          shortName: 'TAG',
+          kind: OrganisationKind.denomination,
+          admins: [],
+          waiting: 3,
+        ),
+        OrganisationSummary(
+          id: 'preview',
+          name: 'Kanisa la Pentekoste Tanzania',
+          shortName: 'KLPT',
+          kind: OrganisationKind.denomination,
+          admins: ['Elias Kaaya'],
+          waiting: 1,
+        ),
+        OrganisationSummary(
+          id: 'vcc',
+          name: 'Victory Christian Centre',
+          shortName: 'VCC',
+          kind: OrganisationKind.independentChurch,
+          admins: ['Grace Massawe'],
+          waiting: 0,
+        ),
+      ]);
   }
 
   @override
@@ -251,6 +345,7 @@ class SampleAdminRepository implements AdminRepository {
     await Future<void>.delayed(_delay);
     return const AdminRoles(
       platform: true,
+      verifiesNew: true,
       churchIds: ['c-boko'],
       organisations: [('preview', 'KLPT')],
     );
@@ -305,5 +400,29 @@ class SampleAdminRepository implements AdminRepository {
       {String? reason}) async {
     await Future<void>.delayed(_delay);
     _requests.removeWhere((r) => r.id == id);
+  }
+
+  @override
+  Future<List<OrganisationSummary>> organisations() async {
+    await Future<void>.delayed(_delay);
+    if (_orgs.isEmpty) reset();
+    return List.of(_orgs);
+  }
+
+  @override
+  Future<String> appointAdmin(String domainId, String contact) async {
+    await Future<void>.delayed(_delay);
+    const name = 'Joseph Mwakyusa';
+    final i = _orgs.indexWhere((o) => o.id == domainId);
+    final o = _orgs[i];
+    _orgs[i] = OrganisationSummary(
+      id: o.id,
+      name: o.name,
+      shortName: o.shortName,
+      kind: o.kind,
+      admins: [...o.admins, name],
+      waiting: o.waiting,
+    );
+    return name;
   }
 }
