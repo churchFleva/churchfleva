@@ -1,5 +1,6 @@
 import 'package:church_f_leva/admin/admin_repository.dart';
 import 'package:church_f_leva/admin/admin_screens.dart';
+import 'package:church_f_leva/admin/church_people_screen.dart';
 import 'package:church_f_leva/app/router.dart';
 import 'package:church_f_leva/app/theme.dart';
 import 'package:church_f_leva/modules/church_modules_screen.dart';
@@ -45,6 +46,8 @@ void main() {
           const OrganisationsScreen()),
       r(OrganisationAdminsScreen.routeName, OrganisationAdminsScreen.routePath,
           const OrganisationAdminsScreen()),
+      r(ChurchPeopleScreen.routeName, ChurchPeopleScreen.routePath,
+          const ChurchPeopleScreen()),
       r(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           const ChurchModulesScreen()),
       r(OrganisationModulesScreen.routeName, OrganisationModulesScreen.routePath,
@@ -70,6 +73,7 @@ void main() {
         TeamScreen.routePath,
         OrganisationsScreen.routePath,
         OrganisationAdminsScreen.routePath,
+        ChurchPeopleScreen.routePath,
       ]) {
         await show(t, path, size: size);
         expect(t.takeException(), isNull, reason: path);
@@ -81,7 +85,9 @@ void main() {
     await show(t, AdminHubScreen.routePath);
     expect(find.text('What your church uses'), findsOneWidget);
     expect(find.text('Churches to verify'), findsOneWidget);
-    expect(find.text('2 waiting'), findsOneWidget);
+    expect(find.text('People'), findsOneWidget);
+    // Two churches to verify; one person to join and one claim.
+    expect(find.text('2 waiting'), findsNWidgets(2));
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
     expect(find.text('ChurchFleva team'), findsOneWidget);
     expect(find.text('Organisations'), findsOneWidget);
@@ -169,6 +175,57 @@ void main() {
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
     expect(find.text('Anna Mushi is no longer an admin of KLPT.'),
         findsOneWidget);
+  });
+
+  Future<void> scrollTo(WidgetTester t, Finder f) => t.scrollUntilVisible(
+      f, 200, scrollable: find.byType(Scrollable).first);
+
+  testWidgets('a church admin approves a family and a claim', (t) async {
+    await show(t, ChurchPeopleScreen.routePath);
+    expect(find.text('Waiting to join (1)'), findsOneWidget);
+    expect(find.text('With: Neema Mrema'), findsOneWidget);
+    expect(find.text('Grace Mollel says they are Grace Anna Mollel'),
+        findsOneWidget);
+    expect(find.text('Their date of birth matched.'), findsOneWidget);
+
+    await tap(t, find.text('Approve'));
+    expect(find.text('Juma Mrema is now a member.'), findsOneWidget);
+    expect(find.text('Waiting to join (1)'), findsNothing);
+    expect(find.text('Members (6)'), findsOneWidget);
+
+    await tap(t, find.text("It's them"));
+    expect(find.text('Grace Mollel now signs in as Grace Anna Mollel.'),
+        findsOneWidget);
+    expect(find.text('Nobody is waiting.'), findsOneWidget);
+  });
+
+  testWidgets('declining a request asks for a reason', (t) async {
+    await show(t, ChurchPeopleScreen.routePath);
+    await tap(t, find.text('Decline').first);
+    expect(find.text('Decline Juma Mrema?'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Please come and see the pastor');
+    await tap(t, find.widgetWithText(FilledButton, 'Decline'));
+    expect(find.text("Juma Mrema's request was declined."), findsOneWidget);
+  });
+
+  testWidgets('make a member an admin, and remove another', (t) async {
+    await show(t, ChurchPeopleScreen.routePath);
+    await scrollTo(t, find.text('Peter Swai'));
+    expect(find.text('Anna Mushi (you)'), findsOneWidget);
+    expect(find.text("Doesn't use the app yet"), findsOneWidget);
+    // Anna, Samson and Peter have options; Esther doesn't sign in.
+    expect(find.byTooltip('Options'), findsNWidgets(3));
+
+    await tap(t, find.byTooltip('Options').at(2));
+    await tap(t, find.text('Make admin'));
+    expect(find.text('Peter Swai is now an admin.'), findsOneWidget);
+
+    await scrollTo(t, find.text('Samson Mollel'));
+    await tap(t, find.byTooltip('Options').at(1));
+    await tap(t, find.text('Remove as admin'));
+    expect(find.text('Remove Samson Mollel as admin?'), findsOneWidget);
+    await tap(t, find.widgetWithText(FilledButton, 'Remove'));
+    expect(find.text('Samson Mollel is no longer an admin.'), findsOneWidget);
   });
 
   test('ChurchFleva staff go to the Admin hub, not "Find your church"', () {

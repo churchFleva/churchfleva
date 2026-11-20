@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '/admin/admin_screens.dart';
+import '/admin/church_people_screen.dart';
 import '/auth/auth_user.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -84,6 +85,8 @@ GoRouter createRouter(AppStateNotifier appState) {
           TeamScreen.routeName, TeamScreen.routePath, () => const TeamScreen()),
       route(OrganisationsScreen.routeName, OrganisationsScreen.routePath,
           () => const OrganisationsScreen()),
+      route(ChurchPeopleScreen.routeName, ChurchPeopleScreen.routePath,
+          () => const ChurchPeopleScreen()),
       route(OrganisationAdminsScreen.routeName,
           OrganisationAdminsScreen.routePath,
           () => const OrganisationAdminsScreen()),

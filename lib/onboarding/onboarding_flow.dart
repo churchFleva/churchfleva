@@ -76,6 +76,18 @@ String friendlyError(BuildContext context, Object error) {
         'Kila shirika linahitaji msimamizi. Ongeza msimamizi mwingine kwanza.'),
     'not_admin' => tr(context, 'They are no longer an admin there.',
         'Si msimamizi tena hapo.'),
+    'not_member' => tr(context, 'They are no longer a member of this church.',
+        'Si mshirika wa kanisa hili tena.'),
+    'no_login' => tr(
+        context,
+        "They don't sign in to the app yet, so they can't be an admin.",
+        'Bado hawaingii kwenye programu, hivyo hawawezi kuwa msimamizi.'),
+    'not_pending' => tr(context, 'Someone has already decided this.',
+        'Mtu ameshaamua hili.'),
+    'login_already_linked' || 'record_already_linked' => tr(
+        context,
+        'This record or sign-in is already linked to someone else.',
+        'Kumbukumbu hii au akaunti hii tayari imeunganishwa na mtu mwingine.'),
     'organisation_not_set_up' => tr(
         context,
         'This organisation has no structure yet. Set up its levels first.',
