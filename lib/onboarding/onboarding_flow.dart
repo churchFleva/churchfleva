@@ -48,6 +48,16 @@ String friendlyError(BuildContext context, Object error) {
         'Jina hilo la mtumiaji limeshachukuliwa. Jaribu lingine.'),
     'no_profile' => tr(context, 'Please finish your basic profile first.',
         'Tafadhali kamilisha wasifu wako wa msingi kwanza.'),
+    'feature_locked' => tr(
+        context,
+        'Your organisation decides this one. You can ask them to unlock it.',
+        'Hili linaamuliwa na uongozi wako. Unaweza kuwaomba walifungue.'),
+    'already_requested' => tr(context, 'You have already asked for this.',
+        'Tayari umeshaomba hili.'),
+    'not_allowed' => tr(context, "You don't have permission to do that.",
+        'Huna ruhusa ya kufanya hivyo.'),
+    'title_required' =>
+      tr(context, 'Give it a short name.', 'Lipe jina fupi.'),
     _ => tr(context, 'Something went wrong. Please try again.',
         'Kuna hitilafu. Tafadhali jaribu tena.'),
   };

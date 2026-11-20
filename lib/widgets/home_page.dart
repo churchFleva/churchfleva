@@ -669,6 +669,7 @@ class HomePage extends StatefulWidget {
     this.subscriptionState,
     this.trialDaysLeft,
     this.hasAdminRole,
+    this.hiddenModules = const {},
     this.userRoleCode,
     this.onNavigateDrawer,
     this.onNavigateNotifications,
@@ -727,6 +728,10 @@ class HomePage extends StatefulWidget {
   final String? subscriptionState;
   final int? trialDaysLeft;
   final bool? hasAdminRole;
+
+  /// Modules switched off for the member's church (docs/modules.md); their
+  /// quick links, create-menu items and Home sections are hidden.
+  final Set<String> hiddenModules;
   final String? userRoleCode;
   final Future Function()? onNavigateDrawer;
   final Future Function()? onNavigateNotifications;
@@ -923,7 +928,9 @@ class _HomePageState extends State<HomePage> {
                                   child: SizedBox(height: _S.md),
                                 ),
                               ],
-                              if (_showCelebration) ...[
+                              if (_showCelebration &&
+                                  !widget.hiddenModules
+                                      .contains('birthdays')) ...[
                                 SliverToBoxAdapter(
                                   child: _CelebrationCarousel(
                                     onClose: () => setState(
@@ -939,12 +946,16 @@ class _HomePageState extends State<HomePage> {
                               ],
                               SliverToBoxAdapter(
                                 child: _QuickLinks(
+                                  hidden: widget.hiddenModules,
                                   selectedIndex: _selectedQuickIdx,
                                   onSelected: (i) {
                                     HapticFeedback.lightImpact();
                                     setState(() => _selectedQuickIdx = i);
                                     _handleQuickAction(
-                                      _QuickLinks.priorityActions[i].label,
+                                      _QuickLinks.visible(widget.hiddenModules)
+                                          .take(8)
+                                          .elementAt(i)
+                                          .label,
                                     );
                                   },
                                   onSeeAll: () => _showAllLinksSheet(ctx),
@@ -953,88 +964,102 @@ class _HomePageState extends State<HomePage> {
                               const SliverToBoxAdapter(
                                 child: SizedBox(height: _S.section),
                               ),
-                              SliverToBoxAdapter(
-                                child: _WordOfDaySection(
-                                  onSeeAll: () => _go(widget.onNavigateWod),
-                                  churchName: widget.churchName,
-                                  churchLogoUrl: widget.churchLogoUrl,
-                                  onShare: (text) {
-                                    if (widget.onShareWord != null) {
-                                      widget.onShareWord!(text);
-                                    }
-                                  },
-                                ),
-                              ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: _S.section),
-                              ),
-                              SliverToBoxAdapter(
-                                child: _SermonsSection(
-                                  safeL: safeL,
-                                  safeR: safeR,
-                                  onSeeAll: () =>
-                                      _go(widget.onNavigateSermonsAll),
-                                  onSermonTap: (id) =>
-                                      _go1(widget.onNavigateSermonDetail, id),
-                                ),
-                              ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: _S.section),
-                              ),
-                              SliverToBoxAdapter(
-                                child: _EventsSection(
-                                  safeL: safeL,
-                                  safeR: safeR,
-                                  responses: _rsvp,
-                                  onSeeAll: () =>
-                                      _go(widget.onNavigateEventsAll),
-                                  onEventTap: (id) =>
-                                      _go1(widget.onNavigateEventDetail, id),
-                                  onRespond: (id, status) {
-                                    HapticFeedback.mediumImpact();
-                                    setState(() {
-                                      if (status == _RsvpStatus.none) {
-                                        _rsvp.remove(id);
-                                      } else {
-                                        _rsvp[id] = status;
+                              if (!widget.hiddenModules
+                                  .contains('word_of_day')) ...[
+                                SliverToBoxAdapter(
+                                  child: _WordOfDaySection(
+                                    onSeeAll: () => _go(widget.onNavigateWod),
+                                    churchName: widget.churchName,
+                                    churchLogoUrl: widget.churchLogoUrl,
+                                    onShare: (text) {
+                                      if (widget.onShareWord != null) {
+                                        widget.onShareWord!(text);
                                       }
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: _S.section),
-                              ),
-                              SliverToBoxAdapter(
-                                child: _SectionHeader(
-                                  title: _t(ctx, 'Announcements', 'Matangazo'),
-                                  action: _t(ctx, 'See all', 'Tazama yote'),
-                                  onAction: () => _go(widget.onNavigateNewsAll),
-                                ),
-                              ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: _S.md),
-                              ),
-                              SliverToBoxAdapter(
-                                child: _AnnouncementsStrip(
-                                  safeL: safeL,
-                                  safeR: safeR,
-                                ),
-                              ),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: _S.section + _S.lg),
-                              ),
-                              SliverToBoxAdapter(
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: _S.page + safeL,
-                                  ),
-                                  child: _CommunityPulse(
-                                    onOpen: () =>
-                                        _go(widget.onNavigateCommunity),
+                                    },
                                   ),
                                 ),
-                              ),
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: _S.section),
+                                ),
+                              ],
+                              if (!widget.hiddenModules
+                                  .contains('sermons')) ...[
+                                SliverToBoxAdapter(
+                                  child: _SermonsSection(
+                                    safeL: safeL,
+                                    safeR: safeR,
+                                    onSeeAll: () =>
+                                        _go(widget.onNavigateSermonsAll),
+                                    onSermonTap: (id) =>
+                                        _go1(widget.onNavigateSermonDetail, id),
+                                  ),
+                                ),
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: _S.section),
+                                ),
+                              ],
+                              if (!widget.hiddenModules.contains('events')) ...[
+                                SliverToBoxAdapter(
+                                  child: _EventsSection(
+                                    safeL: safeL,
+                                    safeR: safeR,
+                                    responses: _rsvp,
+                                    onSeeAll: () =>
+                                        _go(widget.onNavigateEventsAll),
+                                    onEventTap: (id) =>
+                                        _go1(widget.onNavigateEventDetail, id),
+                                    onRespond: (id, status) {
+                                      HapticFeedback.mediumImpact();
+                                      setState(() {
+                                        if (status == _RsvpStatus.none) {
+                                          _rsvp.remove(id);
+                                        } else {
+                                          _rsvp[id] = status;
+                                        }
+                                      });
+                                    },
+                                  ),
+                                ),
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: _S.section),
+                                ),
+                              ],
+                              if (!widget.hiddenModules
+                                  .contains('announcements')) ...[
+                                SliverToBoxAdapter(
+                                  child: _SectionHeader(
+                                    title:
+                                        _t(ctx, 'Announcements', 'Matangazo'),
+                                    action: _t(ctx, 'See all', 'Tazama yote'),
+                                    onAction: () =>
+                                        _go(widget.onNavigateNewsAll),
+                                  ),
+                                ),
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: _S.md),
+                                ),
+                                SliverToBoxAdapter(
+                                  child: _AnnouncementsStrip(
+                                    safeL: safeL,
+                                    safeR: safeR,
+                                  ),
+                                ),
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: _S.section + _S.lg),
+                                ),
+                              ],
+                              if (!widget.hiddenModules.contains('social_feed'))
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: _S.page + safeL,
+                                    ),
+                                    child: _CommunityPulse(
+                                      onOpen: () =>
+                                          _go(widget.onNavigateCommunity),
+                                    ),
+                                  ),
+                                ),
                               SliverToBoxAdapter(
                                 child: SizedBox(height: _L.navClearance),
                               ),
@@ -1082,6 +1107,7 @@ class _HomePageState extends State<HomePage> {
                             onAnnouncements: () =>
                                 _go(widget.onNavigateNewsAll),
                             onSettings: () => _showSettingsSheet(ctx),
+                            hidden: widget.hiddenModules,
                           ),
                         ),
                       ],
@@ -1118,7 +1144,8 @@ class _HomePageState extends State<HomePage> {
   void _showAllLinksSheet(BuildContext ctx) {
     _showBlurredSheet(
       context: ctx,
-      builder: (_) => const _AllLinksSheet(items: _QuickLinks.allActions),
+      builder: (_) =>
+          _AllLinksSheet(items: _QuickLinks.visible(widget.hiddenModules)),
     );
   }
 
@@ -1997,7 +2024,10 @@ class _BottomNav2 extends StatefulWidget {
     required this.onCommunity,
     required this.onAnnouncements,
     required this.onSettings,
+    this.hidden = const {},
   });
+
+  final Set<String> hidden;
 
   final int selectedIndex;
   final ValueChanged<int> onTap;
@@ -2063,53 +2093,82 @@ class _BottomNav2State extends State<_BottomNav2>
   }
 
   List<_CreateFabItem> _actions(BuildContext ctx) => [
-        _CreateFabItem(
-          Icons.volunteer_activism_outlined,
-          _t(ctx, 'Evangelism', 'Uinjilisti'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onEvangelism),
+        for (final (label, item) in _allActions(ctx))
+          if (!widget.hidden.contains(_moduleOfLink[label])) item,
+      ];
+
+  List<(String, _CreateFabItem)> _allActions(BuildContext ctx) => [
+        (
+          'Evangelism',
+          _CreateFabItem(
+            Icons.volunteer_activism_outlined,
+            _t(ctx, 'Evangelism', 'Uinjilisti'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onEvangelism),
+          )
         ),
-        _CreateFabItem(
-          Icons.library_books_outlined,
-          _t(ctx, 'Library', 'Maktaba'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onLibrary),
+        (
+          'Library',
+          _CreateFabItem(
+            Icons.library_books_outlined,
+            _t(ctx, 'Library', 'Maktaba'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onLibrary),
+          )
         ),
-        _CreateFabItem(
-          Icons.article_outlined,
-          _t(ctx, 'News', 'Habari'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onNews),
+        (
+          'News',
+          _CreateFabItem(
+            Icons.article_outlined,
+            _t(ctx, 'News', 'Habari'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onNews),
+          )
         ),
-        _CreateFabItem(
-          Icons.event_available_outlined,
-          _t(ctx, 'Events', 'Matukio'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onEvents),
+        (
+          'Events',
+          _CreateFabItem(
+            Icons.event_available_outlined,
+            _t(ctx, 'Events', 'Matukio'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onEvents),
+          )
         ),
-        _CreateFabItem(
-          Icons.menu_book_outlined,
-          _t(ctx, 'Sermons', 'Mahubiri'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onSermons),
+        (
+          'Sermons',
+          _CreateFabItem(
+            Icons.menu_book_outlined,
+            _t(ctx, 'Sermons', 'Mahubiri'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onSermons),
+          )
         ),
-        _CreateFabItem(
-          Icons.calendar_month_outlined,
-          _t(ctx, 'Schedules', 'Ratiba'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onSchedules),
+        (
+          'Schedules',
+          _CreateFabItem(
+            Icons.calendar_month_outlined,
+            _t(ctx, 'Schedules', 'Ratiba'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onSchedules),
+          )
         ),
-        _CreateFabItem(
-          Icons.groups_outlined,
-          _t(ctx, 'Community', 'Jumuiya'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onCommunity),
+        (
+          'Community',
+          _CreateFabItem(
+            Icons.groups_outlined,
+            _t(ctx, 'Community', 'Jumuiya'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onCommunity),
+          )
         ),
-        _CreateFabItem(
-          Icons.campaign_outlined,
-          _t(ctx, 'Announcements', 'Matangazo'),
-          _BrandScope.of(ctx).primary,
-          () => _runShortcut(widget.onAnnouncements),
+        (
+          'Announcements',
+          _CreateFabItem(
+            Icons.campaign_outlined,
+            _t(ctx, 'Announcements', 'Matangazo'),
+            _BrandScope.of(ctx).primary,
+            () => _runShortcut(widget.onAnnouncements),
+          )
         ),
       ];
 
@@ -3444,12 +3503,32 @@ class _SectionHeader extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 //  QUICK LINKS
 // ─────────────────────────────────────────────────────────────────────────────
+/// The module behind each quick link or create-menu item.
+const _moduleOfLink = {
+  'Evangelism': 'evangelism',
+  'Library': 'library',
+  'News': 'news',
+  'Events': 'events',
+  'Sermons': 'sermons',
+  'Schedules': 'schedules',
+  'Community': 'social_feed',
+  'Announcements': 'announcements',
+  'Celebrations': 'birthdays',
+  'Directory': 'directory',
+  'Attendance': 'attendance',
+  'Quiz': 'quiz',
+  'Giving': 'giving',
+  'Prayer': 'prayer_requests',
+};
+
 class _QuickLinks extends StatelessWidget {
   const _QuickLinks({
     required this.selectedIndex,
     required this.onSelected,
     required this.onSeeAll,
+    this.hidden = const {},
   });
+  final Set<String> hidden;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final VoidCallback onSeeAll;
@@ -3471,7 +3550,12 @@ class _QuickLinks extends StatelessWidget {
     _QLItem(Icons.self_improvement_outlined, 'Prayer', _p),
   ];
 
-  static List<_QLItem> get priorityActions => allActions.take(8).toList();
+  static List<_QLItem> visible(Set<String> hidden) => [
+        for (final a in allActions)
+          if (!hidden.contains(_moduleOfLink[a.label])) a,
+      ];
+
+  List<_QLItem> get priorityActions => visible(hidden).take(8).toList();
 
   @override
   Widget build(BuildContext ctx) => Column(

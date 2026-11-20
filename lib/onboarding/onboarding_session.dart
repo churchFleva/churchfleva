@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '/modules/modules.dart';
 import 'models.dart';
 import 'vocabulary.dart';
 import 'onboarding_repository.dart';
@@ -65,6 +66,8 @@ class OnboardingSession extends ChangeNotifier {
   void _adoptWords(Church? church) {
     final terms = church?.terms;
     if (terms != null) Vocabulary.current = Vocabulary.fromJson(terms);
+    final modules = church?.modules;
+    if (modules != null) Modules.current = modules;
   }
 
   /// Before the person has a church: the words of the organisation a
@@ -162,6 +165,7 @@ class OnboardingSession extends ChangeNotifier {
     guestChurch = null;
     serverState = null;
     Vocabulary.current = Vocabulary.defaults;
+    Modules.current = const {};
     notifyListeners();
   }
 }

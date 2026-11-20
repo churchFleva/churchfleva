@@ -5,6 +5,8 @@ import '/app/config.dart';
 import '/app/router.dart';
 import '/app/theme.dart';
 import '/backend/supabase.dart';
+import '/modules/church_modules_screen.dart';
+import '/modules/modules.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_routes.dart';
@@ -101,6 +103,7 @@ class _HomeRouteState extends State<HomeRoute> {
             churchLogoUrl: AppImages.churchLogo,
             profileComplete: state?.profileComplete ?? true,
             hasAdminRole: state?.isChurchAdmin ?? true,
+            hiddenModules: Modules.hidden,
             isChurchVerified: church?.isVerified ?? false,
             semanticColor: AppColors.of(context).semantic,
             salutation: 'Shalom',
@@ -123,7 +126,11 @@ class _HomeRouteState extends State<HomeRoute> {
             onNavigateLibrary: () async {},
             onNavigateGiving: () async {},
             onNavigatePrayer: () async {},
-            onNavigateAdmin: () async {},
+            onNavigateAdmin: () async {
+              await context.pushNamed(ChurchModulesScreen.routeName);
+              // Show or hide what was switched on or off.
+              if (mounted) setState(() {});
+            },
             onNavigateWod: () async {},
             onShareWord: (text) async {},
             onNavigateHome: () async {},

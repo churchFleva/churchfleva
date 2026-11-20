@@ -432,9 +432,11 @@ class OnbTextField extends StatelessWidget {
     this.prefixIcon,
     this.textCapitalization = TextCapitalization.none,
     this.textInputAction = TextInputAction.next,
+    this.maxLines = 1,
   });
 
   final TextEditingController controller;
+  final int maxLines;
   final String label;
   final String? hint;
   final bool required;
@@ -461,8 +463,10 @@ class OnbTextField extends StatelessWidget {
         keyboardType: keyboardType,
         onChanged: onChanged,
         maxLength: maxLength,
+        maxLines: maxLines,
         textCapitalization: textCapitalization,
-        textInputAction: textInputAction,
+        textInputAction:
+            maxLines > 1 ? TextInputAction.newline : textInputAction,
         style: TextStyle(color: c.text, fontSize: 16),
         decoration: InputDecoration(
           labelText: required ? '$label *' : label,
