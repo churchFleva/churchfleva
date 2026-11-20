@@ -156,11 +156,15 @@ listed?"** on Find your church.
    own position in the church (Secretary, Elder, Administrator, ...). We may
    contact the pastor to confirm.
 5. **Review and submit**, "usually 24 to 48 hours". The church is created as
-   `pending_verification` and is reviewed by the **domain admin, or anyone the
-   domain admin grants the verify churches permission** (for example a
-   province bishop's office). The system admin steps in only for a domain with
-   no admin yet. The creator becomes the church's first admin in a pending
-   state.
+   `pending_verification` and is reviewed by **its own organisation's
+   admins**: the denomination's (for example KLPT's bishop and HQ), the
+   dedicated app's organisation, or a verified independent church's HQ for
+   its branches. ChurchFleva reviews only the first church of a **new**
+   independent church or ministry, and never decides a denomination's
+   churches. A denomination with no admin yet can't review its churches, so
+   ChurchFleva appoints its first admin (Admin hub → Organisations); its
+   churches wait until then. The creator becomes the church's first admin in
+   a pending state.
 6. **Church setup** while pending: address and contact, map pin, service
    times, About, and the first cells, departments and groups (with the
    denomination's suggested names one tap away). Members can already ask to
@@ -382,7 +386,7 @@ is calling:
 | `find_record_candidates`, `claim_record` | Signed in | Masked matches and the partial link; 20 searches an hour, 5 wrong answers a day |
 | `request_to_join`, `submit_church`, `save_church_setup`, `save_my_profile`, `church_families` | Signed in | Joining, registering and setting up a church, Complete profile, families of one's church |
 | `decide_membership`, `decide_link` | Church admin (or guardian, for a child's link) | Approve or decline; written to `audit_logs` |
-| `decide_church` | Domain admin, or a platform role that can verify churches | Verify or reject a church |
+| `decide_church` | The organisation's own admins; for a new independent church or ministry, ChurchFleva (a system role that can verify churches) | Verify or reject a church |
 
 Until the admin screens exist, approvals are made by calling the `decide_*`
 functions as an admin (or from the Supabase SQL editor).
@@ -395,7 +399,8 @@ records with no login: Grace Anna Mollel, born 14 March 1990, and her son
 Joseph Mollel, phone ending 0777; and Victory Christian Centre, an
 independent church with branches that says "Zone" and "Bishop"). The test
 logins include `verifier@local.test`, the ChurchFleva team role that verifies
-independent churches and ministries. Point the app at it with
+new independent churches and ministries, and `admin.vcc@local.test`, Victory
+Christian Centre's admin. Point the app at it with
 `--dart-define=SUPABASE_URL=http://127.0.0.1:54321` and the local anon key
 from `supabase status`. The seed never reaches the live project.
 

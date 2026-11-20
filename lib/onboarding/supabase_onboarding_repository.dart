@@ -163,6 +163,7 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
         _ => RequestStatus.pending,
       },
       isChurchAdmin: membership?['is_admin'] == true,
+      isStaff: s['staff'] == true,
       declineReason: membership?['decline_reason'] as String?,
       claim: link == null
           ? null

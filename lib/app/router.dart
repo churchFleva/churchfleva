@@ -41,7 +41,6 @@ class AppStateNotifier extends ChangeNotifier {
     user = newUser;
     if (changed) notifyListeners();
   }
-
 }
 
 GoRouter createRouter(AppStateNotifier appState) {
@@ -81,11 +80,14 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const AdminHubScreen()),
       route(VerifyChurchesScreen.routeName, VerifyChurchesScreen.routePath,
           () => const VerifyChurchesScreen()),
-      route(TeamScreen.routeName, TeamScreen.routePath,
-          () => const TeamScreen()),
+      route(
+          TeamScreen.routeName, TeamScreen.routePath, () => const TeamScreen()),
+      route(OrganisationsScreen.routeName, OrganisationsScreen.routePath,
+          () => const OrganisationsScreen()),
       route(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           () => const ChurchModulesScreen()),
-      route(OrganisationModulesScreen.routeName,
+      route(
+          OrganisationModulesScreen.routeName,
           OrganisationModulesScreen.routePath,
           () => const OrganisationModulesScreen()),
 
