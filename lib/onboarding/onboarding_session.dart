@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'models.dart';
+import 'vocabulary.dart';
 import 'onboarding_repository.dart';
 
 /// Why the person is signing up: to join a church, or to register one as
@@ -59,8 +60,23 @@ class OnboardingSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Uses [church]'s words (Zone instead of Cell, and so on) when the
+  /// server sent them; a church from search results carries none.
+  void _adoptWords(Church? church) {
+    final terms = church?.terms;
+    if (terms != null) Vocabulary.current = Vocabulary.fromJson(terms);
+  }
+
+  /// Before the person has a church: the words of the organisation a
+  /// dedicated build belongs to, or of the one being registered under.
+  void useOrganisationWords(Domain? domain) {
+    if (church?.terms != null) return;
+    Vocabulary.current = Vocabulary.fromJson(domain?.terms);
+  }
+
   void setMembership(Church value, RequestStatus status, {String? reason}) {
     church = value;
+    _adoptWords(value);
     membershipStatus = status;
     declineReason = reason;
     notifyListeners();
@@ -102,6 +118,7 @@ class OnboardingSession extends ChangeNotifier {
       linkStatus = null;
     }
     church = state.church;
+    _adoptWords(state.church ?? state.submittedChurch);
     membershipStatus = state.membershipStatus;
     declineReason = state.declineReason;
     if (state.submittedChurch != null) {
@@ -144,6 +161,7 @@ class OnboardingSession extends ChangeNotifier {
     guestDomain = null;
     guestChurch = null;
     serverState = null;
+    Vocabulary.current = Vocabulary.defaults;
     notifyListeners();
   }
 }

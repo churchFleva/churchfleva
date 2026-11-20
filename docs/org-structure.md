@@ -1,13 +1,77 @@
 # Org structure engine
 
-Each domain (denomination) defines its own org levels. Content, statistics, SMS
+Each domain (organisation) defines its own org levels. Content, statistics, SMS
 sender names, roles and admin panels all follow that structure automatically.
-The engine is fully data-driven, so a new denomination's structure needs no
+The engine is fully data-driven, so a new organisation's structure needs no
 code change.
+
+## Kinds of organisation
+
+A domain is one of three kinds (`domains.kind`). All three get the same
+flexibility: their own levels, names, words, church statuses and settings.
+
+| Kind | Example | Verified by |
+| --- | --- | --- |
+| `denomination` | KLPT, TAG | Its churches are verified by the denomination's admin |
+| `independent_church` | One big church with branches, or a single church | The ChurchFleva team verifies its first church, which also verifies the organisation and makes the applicant its admin |
+| `ministry` | An outreach, fellowship or media ministry | As for an independent church |
+
+The shared app lists all three. A dedicated app is locked to one domain of any
+kind (`DOMAIN_ID`), so a big independent church can have its own branded app
+just like a denomination.
+
+## What a level means
+
+Organisations name and number their levels differently, but every level has
+one of four fixed meanings (`org_levels.level_type`). The names drive what
+people see; the meanings drive what the app does (where members register,
+what Find church filters by, how statistics roll up, and comparisons across
+organisations).
+
+| Meaning | How many | Names organisations use |
+| --- | --- | --- |
+| `headquarters` | Exactly one, the top | National, General Council, Headquarters, Ministry |
+| `regional` | Zero or more, in order | Region, Province, Diocese, District, Section, Zone |
+| `local_church` | Exactly one | Church, Parish, Assembly, Local church, Campus, Centre |
+| `fellowship` | Zero or more, below the church | Cell, Zone, Home group, Jumuiya |
+
+The same word can mean different things: EAGT's "Zone" is regional, while an
+independent church's "Zone" is its fellowship level. A level added without a
+meaning gets one from what is already marked (trigger `fn_fill_level_types`).
+
+A new independent church or ministry starts from one of these shapes, which
+its admin can rename or extend later:
+
+| Registering | Starting levels |
+| --- | --- |
+| Independent church, one location | Church |
+| Independent church with branches | Headquarters > Church, with Main church and Branch statuses |
+| Ministry | Ministry > Centre |
+
+## Each organisation's own words
+
+Everyday words differ too: not everyone says "cell" (Zone, Jumuiya, Home
+group) or "Senior Pastor" (Bishop, Overseer). The app never writes these
+words directly; it asks the vocabulary in use (`lib/onboarding/vocabulary.dart`).
+
+- Terms: `church`, `branch`, `cell`, `group`, `department`, `member`,
+  `senior_pastor`, `pastor`, `elder`.
+- Defaults live in the app, in English and Kiswahili, singular and plural.
+- An organisation overrides a term with a row in `org_terms`; a church's own
+  row overrides its organisation's.
+- One source of truth with the levels: the fellowship level's name is the
+  cell term, and the local church level's name is the church term, unless a
+  row says otherwise.
+- Kiswahili also stores the "your" form (`sw_your`), because it agrees with
+  the noun: *seli yako*, *kikundi chako*. Without it the app uses "yako".
+
+`fn_terms(domain, church)` returns the merged words; churches carry them in
+`fn_church_json` (for the member's own church) and organisations in
+`list_domains`.
 
 ## Examples
 
-**KLPT (Tanzania)**
+**KLPT (Tanzania), a denomination**
 
 | Level | Label | Notes |
 | --- | --- | --- |

@@ -18,14 +18,16 @@ Churches pay for it. Individual members never pay. See [billing.md](billing.md).
 - Church discovery by search, location (GPS) or QR code.
 - Church verification badge system.
 - Guest mode with public content that each church configures.
-- Target: independent local churches and small denominations.
+- Target: churches in denominations, the denominations themselves, and
+  independent churches and ministries, including big ones with branches. Each
+  sets up its own levels and words (docs/org-structure.md).
 
 ### Branded domain (enterprise, Step 4)
 
-- A denomination gets its own app name, icon and colours. The primary colour drives an auto-derived 7-shade scale.
+- A denomination, or a big independent church, gets its own app name, icon and colours. The primary colour drives an auto-derived 7-shade scale.
 - Its own domain with one or many churches inside its own hierarchy, data and leadership system.
 - Built from the shared Flutter codebase with build flavours. Theming is data-driven, not forked.
-- Target: large denominations such as KLPT and TAG.
+- Target: large denominations such as KLPT and TAG, and large independent churches.
 
 ## Design principles
 

@@ -10,14 +10,16 @@ import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
+import '../vocabulary.dart';
 import '../widgets/church_map.dart';
 import '../widgets/onboarding_ui.dart';
 import 'location_picker_screen.dart';
 
 /// Register a church that is not listed, as its Senior Pastor or on the
-/// pastor's behalf. Only the essentials are asked here; address, services,
-/// cells and departments follow in Church setup. See docs/onboarding.md,
-/// Scenario 3.
+/// pastor's behalf. In the shared app it can be a church in a denomination,
+/// a new independent church, or a ministry (docs/org-structure.md). Only the
+/// essentials are asked here; address, services, cells and departments
+/// follow in Church setup. See docs/onboarding.md, Scenario 3.
 class CreateChurchScreen extends StatefulWidget {
   const CreateChurchScreen({super.key});
 
@@ -25,7 +27,7 @@ class CreateChurchScreen extends StatefulWidget {
   State<CreateChurchScreen> createState() => _CreateChurchScreenState();
 }
 
-enum _Step { role, details, pastor, review }
+enum _Step { role, organisation, details, pastor, review }
 
 class _CreateChurchScreenState extends State<CreateChurchScreen> {
   final _repo = OnboardingRepository.instance;
@@ -90,8 +92,9 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
           .firstOrNull
           ?.id;
     } else {
-      _draft.domainId ??= _domains.isNotEmpty ? _domains.first.id : null;
+      _draft.domainId ??= _denominations.firstOrNull?.id;
     }
+    _session.useOrganisationWords(_draft.newOrganisation == null ? _domain : null);
     await _loadUnits();
   }
 
@@ -105,13 +108,23 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
     if (mounted) setState(() {});
   }
 
-  Domain? get _domain =>
-      _domains.where((d) => d.id == _draft.domainId).firstOrNull;
+  Domain? get _domain => _draft.newOrganisation != null
+      ? null
+      : _domains.where((d) => d.id == _draft.domainId).firstOrNull;
+
+  /// Denominations a church can join (shared app). Independent churches
+  /// and ministries are registered as new organisations instead.
+  List<Domain> get _denominations =>
+      _domains.where((d) => d.isDenomination).toList();
+
+  bool get _newOrganisation => _draft.newOrganisation != null;
 
   String _label(String en, String sw) => isSwahili(context) ? sw : en;
 
   List<_Step> get _steps => [
         _Step.role,
+        // A dedicated app's organisation is fixed by the build.
+        if (!_dedicated) _Step.organisation,
         _Step.details,
         if (_isSeniorPastor == false) _Step.pastor,
         _Step.review,
@@ -119,10 +132,15 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
 
   bool get _stepValid => switch (_step) {
         _Step.role => _isSeniorPastor != null,
+        _Step.organisation => true,
         _Step.details => _name.text.trim().isNotEmpty &&
-            _draft.domainId != null &&
-            _draft.unitId != null &&
-            (!_draft.isBranch || _parent.text.trim().isNotEmpty) &&
+            (_newOrganisation ||
+                (_draft.domainId != null &&
+                    (!(_domain?.hasFilterLevel ?? true) ||
+                        _draft.unitId != null) &&
+                    (!_draft.isBranch ||
+                        !(_domain?.isDenomination ?? true) ||
+                        _parent.text.trim().isNotEmpty))) &&
             _draft.hasPin,
         _Step.pastor => _pFirst.text.trim().isNotEmpty &&
             _pSurname.text.trim().isNotEmpty &&
@@ -135,7 +153,9 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
     _draft
       ..isSeniorPastor = _isSeniorPastor ?? true
       ..name = _name.text.trim()
-      ..parentName = _draft.isBranch ? _parent.text.trim() : ''
+      ..parentName = _draft.isBranch && (_domain?.isDenomination ?? false)
+          ? _parent.text.trim()
+          : ''
       ..pastorFirstName = _pFirst.text.trim()
       ..pastorMiddleName = _pMiddle.text.trim()
       ..pastorSurname = _pSurname.text.trim()
@@ -175,19 +195,36 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
           tr(context, 'Register your church', 'Sajili kanisa lako'),
           tr(
             context,
-            'Only the Senior Pastor, or someone they have authorised, can '
-                'register a church. It is verified before it goes live.',
-            'Mchungaji Kiongozi pekee, au mtu aliyeidhinishwa naye, anaweza '
-                'kusajili kanisa. Linathibitishwa kabla ya kuanza kutumika.',
+            'Only the ${vocab.one(context, Term.seniorPastor)}, or someone they '
+                'have authorised, can register a church. It is verified before '
+                'it goes live.',
+            '${vocab.one(context, Term.seniorPastor)} pekee, au mtu '
+                'aliyeidhinishwa naye, anaweza kusajili kanisa. '
+                'Linathibitishwa kabla ya kuanza kutumika.',
+          ),
+        ),
+      _Step.organisation => (
+          tr(context, 'What are you registering?', 'Unasajili nini?'),
+          tr(
+            context,
+            'A church in a denomination is verified by the denomination. A new '
+                'independent church or ministry is verified by the ChurchFleva '
+                'team.',
+            'Kanisa la dhehebu linathibitishwa na dhehebu lake. Kanisa huru au '
+                'huduma mpya inathibitishwa na timu ya ChurchFleva.',
           ),
         ),
       _Step.details => (
           tr(context, 'Church details', 'Taarifa za kanisa'),
           tr(
             context,
-            'Just the essentials. You can add the address, services, cells and '
-                'departments after submitting.',
-            'Mambo muhimu tu. Unaweza kuongeza anwani, ibada, seli na idara '
+            'Just the essentials. You can add the address, services, '
+                '${vocab.inSentence(context, Term.cell, plural: true)} and '
+                '${vocab.inSentence(context, Term.department, plural: true)} '
+                'after submitting.',
+            'Mambo muhimu tu. Unaweza kuongeza anwani, ibada, '
+                '${vocab.inSentence(context, Term.cell, plural: true)} na '
+                '${vocab.inSentence(context, Term.department, plural: true)} '
                 'baada ya kuwasilisha.',
           ),
         ),
@@ -195,10 +232,10 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
           tr(context, 'Authorisation', 'Idhini'),
           tr(
             context,
-            'Tell us who the Senior Pastor is. We may contact them to confirm '
-                'this request.',
-            'Tuambie Mchungaji Kiongozi ni nani. Tunaweza kuwasiliana naye '
-                'kuthibitisha ombi hili.',
+            'Tell us who the ${vocab.one(context, Term.seniorPastor)} is. We '
+                'may contact them to confirm this request.',
+            'Tuambie ${vocab.one(context, Term.seniorPastor)} ni nani. Tunaweza '
+                'kuwasiliana naye kuthibitisha ombi hili.',
           ),
         ),
       _Step.review => (
@@ -233,6 +270,7 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
       ),
       children: switch (_step) {
         _Step.role => _roleStep(),
+        _Step.organisation => _organisationStep(),
         _Step.details => _detailsStep(),
         _Step.pastor => _pastorStep(),
         _Step.review => _reviewStep(),
@@ -243,8 +281,8 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
   List<Widget> _roleStep() => [
         _RoleCard(
           icon: Icons.person_pin_rounded,
-          title: tr(
-              context, 'I am the Senior Pastor', 'Mimi ni Mchungaji Kiongozi'),
+          title: tr(context, 'I am the ${vocab.one(context, Term.seniorPastor)}',
+              'Mimi ni ${vocab.one(context, Term.seniorPastor)}'),
           body: tr(
             context,
             'Register the church directly. Your identity is checked during '
@@ -257,8 +295,10 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
         ),
         _RoleCard(
           icon: Icons.support_agent_rounded,
-          title: tr(context, 'The Senior Pastor authorised me',
-              'Mchungaji Kiongozi ameniidhinisha'),
+          title: tr(
+              context,
+              'The ${vocab.one(context, Term.seniorPastor)} authorised me',
+              '${vocab.one(context, Term.seniorPastor)} ameniidhinisha'),
           body: tr(
             context,
             'Register on their behalf, for example as church secretary or '
@@ -269,6 +309,88 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
           onTap: () => setState(() => _isSeniorPastor = false),
         ),
       ];
+
+  void _chooseOrganisation(OrganisationKind? kind) {
+    setState(() {
+      _draft.newOrganisation = kind;
+      if (kind == null) {
+        _draft.domainId ??= _denominations.firstOrNull?.id;
+      } else {
+        _draft
+          ..isBranch = false
+          ..unitId = null;
+        if (kind == OrganisationKind.ministry) _draft.hasBranches = false;
+      }
+    });
+    // A new organisation starts on the default words.
+    _session.useOrganisationWords(_domain);
+  }
+
+  List<Widget> _organisationStep() {
+    final c = OnbColors.of(context);
+    final kind = _draft.newOrganisation;
+    return [
+      _RoleCard(
+        icon: Icons.account_tree_outlined,
+        title: tr(context, 'A church in a denomination',
+            'Kanisa lililo chini ya dhehebu'),
+        body: tr(
+          context,
+          'For example a KLPT or TAG church. You pick the denomination next.',
+          'Kwa mfano kanisa la KLPT au TAG. Utachagua dhehebu baadaye.',
+        ),
+        selected: kind == null,
+        onTap: () => _chooseOrganisation(null),
+      ),
+      _RoleCard(
+        icon: Icons.church_outlined,
+        title: tr(context, 'An independent church', 'Kanisa huru'),
+        body: tr(
+          context,
+          'Not part of a denomination. It can be one church or have '
+              'branches.',
+          'Halipo chini ya dhehebu. Linaweza kuwa kanisa moja au kuwa na '
+              'matawi.',
+        ),
+        selected: kind == OrganisationKind.independentChurch,
+        onTap: () => _chooseOrganisation(OrganisationKind.independentChurch),
+      ),
+      if (kind == OrganisationKind.independentChurch) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+          child: Text(
+            tr(context, 'How many locations?', 'Lina maeneo mangapi?'),
+            style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: ChoiceChips<bool>(
+            options: const [false, true],
+            selected: _draft.hasBranches,
+            labelOf: (b) => b
+                ? tr(context, 'Main church with branches',
+                    'Kanisa mama na matawi')
+                : tr(context, 'One location', 'Eneo moja'),
+            onSelected: (b) => setState(() => _draft.hasBranches = b),
+          ),
+        ),
+      ],
+      _RoleCard(
+        icon: Icons.volunteer_activism_outlined,
+        title: tr(context, 'A ministry', 'Huduma'),
+        body: tr(
+          context,
+          'An outreach, fellowship or media ministry, with or without its '
+              'own congregation.',
+          'Huduma ya uinjilisti, ushirika au vyombo vya habari, iwe na '
+              'kusanyiko lake au la.',
+        ),
+        selected: kind == OrganisationKind.ministry,
+        onTap: () => _chooseOrganisation(OrganisationKind.ministry),
+      ),
+    ];
+  }
 
   List<Widget> _detailsStep() {
     final c = OnbColors.of(context);
@@ -283,21 +405,24 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
         children: [
           OnbTextField(
             controller: _name,
-            label: tr(context, 'Official church name', 'Jina rasmi la kanisa'),
+            label: _draft.newOrganisation == OrganisationKind.ministry
+                ? tr(context, 'Official ministry name', 'Jina rasmi la huduma')
+                : tr(context, 'Official church name', 'Jina rasmi la kanisa'),
             hint: tr(context, 'As registered', 'Kama lilivyosajiliwa'),
             required: true,
             textCapitalization: TextCapitalization.words,
             onChanged: (_) => setState(() {}),
           ),
-          // Shared app only: a dedicated app's denomination is fixed.
-          if (!_dedicated) ...[
+          // Shared app, churches in a denomination only: a dedicated app's
+          // organisation is fixed, and a new one has no levels to pick yet.
+          if (!_dedicated && !_newOrganisation) ...[
             Text(
               tr(context, 'Denomination', 'Dhehebu'),
               style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             ChoiceChips<Domain>(
-              options: _domains,
+              options: _denominations,
               selected: domain,
               labelOf: (d) => d.shortName,
               onSelected: (d) {
@@ -305,23 +430,27 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
                   _draft.domainId = d.id;
                   if (!d.usesParentChurch) _draft.isBranch = false;
                 });
+                _session.useOrganisationWords(d);
                 _loadUnits();
               },
             ),
             const SizedBox(height: 16),
           ],
-          Text(
-            '$unitLabel *',
-            style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          ChoiceChips<OrgUnit>(
-            options: _units,
-            selected: _units.where((u) => u.id == _draft.unitId).firstOrNull,
-            labelOf: (u) => u.name,
-            onSelected: (u) => setState(() => _draft.unitId = u.id),
-          ),
-          // Only for denominations where churches can be branches.
+          if (domain != null && domain.hasFilterLevel) ...[
+            Text(
+              '$unitLabel *',
+              style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            ChoiceChips<OrgUnit>(
+              options: _units,
+              selected:
+                  _units.where((u) => u.id == _draft.unitId).firstOrNull,
+              labelOf: (u) => u.name,
+              onSelected: (u) => setState(() => _draft.unitId = u.id),
+            ),
+          ],
+          // Only where churches can be branches of a main church.
           if (domain?.usesParentChurch ?? false) ...[
             const SizedBox(height: 16),
             Text(
@@ -338,13 +467,14 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
                       domain!.parentChurchLabel, domain.parentChurchLabelSw),
               onSelected: (b) => setState(() => _draft.isBranch = b),
             ),
-            if (_draft.isBranch) ...[
+            // An independent church's branch belongs to its main church.
+            if (_draft.isBranch && domain!.isDenomination) ...[
               const SizedBox(height: 12),
               OnbTextField(
                 controller: _parent,
                 label: tr(
                   context,
-                  'Which ${domain!.parentChurchLabel.toLowerCase()} is it under?',
+                  'Which ${domain.parentChurchLabel.toLowerCase()} is it under?',
                   'Iko chini ya ${domain.parentChurchLabelSw.toLowerCase()} gani?',
                 ),
                 required: true,
@@ -378,7 +508,7 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
   List<Widget> _pastorStep() => [
         FieldCard(
           icon: Icons.person_outline_rounded,
-          title: tr(context, 'Senior Pastor', 'Mchungaji Kiongozi'),
+          title: vocab.one(context, Term.seniorPastor),
           children: [
             OnbTextField(
               controller: _pFirst,
@@ -438,9 +568,19 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
           tr(context, 'Location', 'Mahali'),
           [_draft.address, _draft.city].where((s) => s.isNotEmpty).join(', ')
         ),
-      if (!_dedicated)
+      if (_draft.newOrganisation == OrganisationKind.independentChurch)
+        (
+          tr(context, 'Type', 'Aina'),
+          _draft.hasBranches
+              ? tr(context, 'Independent church with branches',
+                  'Kanisa huru lenye matawi')
+              : tr(context, 'Independent church', 'Kanisa huru')
+        )
+      else if (_draft.newOrganisation == OrganisationKind.ministry)
+        (tr(context, 'Type', 'Aina'), tr(context, 'Ministry', 'Huduma'))
+      else if (!_dedicated)
         (tr(context, 'Denomination', 'Dhehebu'), domain?.shortName ?? ''),
-      if (domain != null)
+      if (domain != null && domain.hasFilterLevel)
         (
           _label(domain.filterLevelLabel, domain.filterLevelLabelSw),
           unit?.name ?? ''
@@ -449,11 +589,14 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
         (
           tr(context, 'Type', 'Aina'),
           _draft.isBranch
-              ? '${_label(domain!.branchLabel, domain.branchLabelSw)} · ${_draft.parentName}'
+              ? [
+                  _label(domain!.branchLabel, domain.branchLabelSw),
+                  if (_draft.parentName.isNotEmpty) _draft.parentName,
+                ].join(' · ')
               : _label(domain!.parentChurchLabel, domain.parentChurchLabelSw)
         ),
       (
-        tr(context, 'Senior Pastor', 'Mchungaji Kiongozi'),
+        vocab.one(context, Term.seniorPastor),
         _draft.isSeniorPastor
             ? tr(context, 'You', 'Wewe')
             : '${_draft.pastorFirstName} ${_draft.pastorSurname} · ${_draft.pastorPhone}'
@@ -501,17 +644,19 @@ class _CreateChurchScreenState extends State<CreateChurchScreen> {
         text: _draft.isSeniorPastor
             ? tr(
                 context,
-                'As Senior Pastor, your identity is verified during approval. '
-                    'Meanwhile you are the church admin and can set it up.',
-                'Kama Mchungaji Kiongozi, utambulisho wako unathibitishwa wakati '
-                    'wa idhini. Wakati huo wewe ni msimamizi na unaweza kuliandaa.',
+                'As ${vocab.one(context, Term.seniorPastor)}, your identity is '
+                    'verified during approval. Meanwhile you are the church '
+                    'admin and can set it up.',
+                'Kama ${vocab.one(context, Term.seniorPastor)}, utambulisho wako '
+                    'unathibitishwa wakati wa idhini. Wakati huo wewe ni '
+                    'msimamizi na unaweza kuliandaa.',
               )
             : tr(
                 context,
-                'The Senior Pastor will be asked to confirm. Meanwhile you can '
-                    'set the church up.',
-                'Mchungaji Kiongozi ataombwa kuthibitisha. Wakati huo unaweza '
-                    'kuliandaa kanisa.',
+                'The ${vocab.one(context, Term.seniorPastor)} will be asked to '
+                    'confirm. Meanwhile you can set the church up.',
+                '${vocab.one(context, Term.seniorPastor)} ataombwa '
+                    'kuthibitisha. Wakati huo unaweza kuliandaa kanisa.',
               ),
       ),
     ];

@@ -51,7 +51,38 @@ class SampleOnboardingRepository implements OnboardingRepository {
       churchLevelLabelSw: 'Kanisa',
       allowGuest: false,
     ),
+    // An independent church with branches: no denomination, no province;
+    // it says "Zone" for cell and "Bishop" for Senior Pastor.
+    Domain(
+      id: 'vcc',
+      name: 'Victory Christian Centre',
+      shortName: 'VCC',
+      description: 'An independent church with branches',
+      kind: OrganisationKind.independentChurch,
+      hasFilterLevel: false,
+      filterLevelLabel: 'Region',
+      filterLevelLabelSw: 'Mkoa',
+      churchLevelLabel: 'Church',
+      churchLevelLabelSw: 'Kanisa',
+      usesParentChurch: true,
+      parentChurchLabel: 'Main church',
+      parentChurchLabelSw: 'Kanisa mama',
+      branchLabel: 'Branch',
+      branchLabelSw: 'Tawi',
+      terms: _vccTerms,
+    ),
   ];
+
+  static const _vccTerms = {
+    'cell': {'en_one': 'Zone', 'sw_one': 'Kanda'},
+    'senior_pastor': {
+      'en_one': 'Bishop',
+      'en_many': 'Bishops',
+      'sw_one': 'Askofu',
+      'sw_many': 'Maaskofu',
+      'sw_your': 'Askofu wako',
+    },
+  };
 
   static const _units = [
     OrgUnit(id: 'klpt-dsm', domainId: 'klpt', name: 'Dar es Salaam'),
@@ -277,6 +308,32 @@ class SampleOnboardingRepository implements OnboardingRepository {
       memberCount: 410,
       serviceTimes: ['Sunday 09:00'],
       cells: _cells,
+      groups: _groups,
+      departments: _departments,
+    ),
+    Church(
+      id: 'c-vcc-mikocheni',
+      countryCode: 'TZ',
+      domainId: 'vcc',
+      unitId: '',
+      unitName: '',
+      name: 'Victory Christian Centre Mikocheni',
+      code: 'VCC-MIKO',
+      city: 'Mikocheni, Dar es Salaam',
+      address: 'Mikocheni B',
+      latitude: -6.7570,
+      longitude: 39.2440,
+      seniorPastor: 'Bishop Elias Kweka',
+      memberCount: 900,
+      serviceTimes: ['Sunday 08:00', 'Sunday 11:00'],
+      organisationKind: OrganisationKind.independentChurch,
+      organisationShortName: 'VCC',
+      terms: _vccTerms,
+      cells: [
+        ChurchOption('z-msasani', 'Msasani Zone'),
+        ChurchOption('z-mikocheni', 'Mikocheni Zone'),
+        ChurchOption('z-mwenge', 'Mwenge Zone'),
+      ],
       groups: _groups,
       departments: _departments,
     ),

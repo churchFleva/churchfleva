@@ -190,6 +190,38 @@ select '00000000-0000-4000-c000-000000001001', n from unnest(array['Women''s Fel
 insert into public.departments (unit_id, name)
 select '00000000-0000-4000-c000-000000001001', n from unnest(array['Worship & Music', 'Children Ministry', 'Ushering', 'Media & Tech', 'Evangelism']) n;
 
+-- An independent church with branches (docs/org-structure.md) ---------------
+-- Victory Christian Centre: Headquarters > Church > Zone. It calls its cells
+-- "Zones" (from its fellowship level) and its Senior Pastor "Bishop".
+insert into public.domains (id, slug, name, short_name, kind, description, allow_guest, is_verified) values
+  ('00000000-0000-4000-a000-000000000004', 'vcc', 'Victory Christian Centre', 'VCC', 'independent_church',
+   'An independent church with branches', true, true);
+insert into public.org_levels (id, domain_id, level_num, label, label_sw, is_local_church_level, is_lowest_level) values
+  ('00000000-0000-4000-b000-000000000041', '00000000-0000-4000-a000-000000000004', 0, 'Headquarters', 'Makao makuu', false, false),
+  ('00000000-0000-4000-b000-000000000042', '00000000-0000-4000-a000-000000000004', 1, 'Church', 'Kanisa', true, false),
+  ('00000000-0000-4000-b000-000000000043', '00000000-0000-4000-a000-000000000004', 2, 'Zone', 'Kanda', false, true);
+insert into public.domain_church_config (domain_id, use_church_status, use_parent_church) values
+  ('00000000-0000-4000-a000-000000000004', true, true);
+insert into public.church_statuses (domain_id, label, label_sw, parent_required, sort_order) values
+  ('00000000-0000-4000-a000-000000000004', 'Main church', 'Kanisa mama', false, 0),
+  ('00000000-0000-4000-a000-000000000004', 'Branch', 'Tawi', true, 1);
+insert into public.org_terms (domain_id, term, en_one, en_many, sw_one, sw_many, sw_your) values
+  ('00000000-0000-4000-a000-000000000004', 'senior_pastor', 'Bishop', 'Bishops', 'Askofu', 'Maaskofu', 'Askofu wako');
+insert into public.org_units (id, domain_id, level_id, parent_unit_id, name, code, location, latitude, longitude) values
+  ('00000000-0000-4000-c000-000000000400', '00000000-0000-4000-a000-000000000004', '00000000-0000-4000-b000-000000000041', null, 'Victory Christian Centre', 'VCC-HQ', null, null, null),
+  ('00000000-0000-4000-c000-000000004001', '00000000-0000-4000-a000-000000000004', '00000000-0000-4000-b000-000000000042', '00000000-0000-4000-c000-000000000400', 'Victory Christian Centre Mikocheni', 'VCC-MIKO', 'Mikocheni B', -6.7570, 39.2440),
+  ('00000000-0000-4000-c000-000000004002', '00000000-0000-4000-a000-000000000004', '00000000-0000-4000-b000-000000000042', '00000000-0000-4000-c000-000000000400', 'Victory Christian Centre Kigamboni', 'VCC-KIGA', 'Kigamboni ferry', -6.8240, 39.3010);
+insert into public.churches (id, unit_id, domain_id, city, address, senior_pastor_name, member_count, service_times,
+                             is_verified, church_status_id) values
+  ('00000000-0000-4000-d000-000000004001', '00000000-0000-4000-c000-000000004001', '00000000-0000-4000-a000-000000000004', 'Mikocheni, Dar es Salaam', 'Mikocheni B', 'Bishop Elias Kweka', 900, '{"Sunday 08:00","Sunday 11:00"}', true,
+   (select id from public.church_statuses where domain_id = '00000000-0000-4000-a000-000000000004' and not parent_required)),
+  ('00000000-0000-4000-d000-000000004002', '00000000-0000-4000-c000-000000004002', '00000000-0000-4000-a000-000000000004', 'Kigamboni, Dar es Salaam', 'Kigamboni ferry', 'Pastor Anna Mrema', 120, '{"Sunday 09:00"}', true,
+   (select id from public.church_statuses where domain_id = '00000000-0000-4000-a000-000000000004' and parent_required));
+update public.churches set parent_church_id = '00000000-0000-4000-d000-000000004001'
+ where id = '00000000-0000-4000-d000-000000004002';
+insert into public.cells (church_id, name)
+select '00000000-0000-4000-d000-000000004001', n from unnest(array['Msasani Zone', 'Mikocheni Zone', 'Mwenge Zone']) n;
+
 -- Records with no login (Scenarios 4 to 6) -----------------------------------
 -- Grace Anna Mollel: registered by KLPT Boko; check is her date of birth.
 -- Joseph Mollel: her son, added by a parent; check is the phone's last 4.
@@ -220,6 +252,7 @@ insert into public.guardians (guardian_id, dependant_id) values
 --   admin.boko@local.test   Church admin of KLPT Bethelehemu Boko (approves joins and links)
 --   bishop.klpt@local.test  KLPT domain admin (verifies new churches)
 --   member@local.test       A login with no profile yet (starts at the basic profile)
+--   verifier@local.test     ChurchFleva team: verifies independent churches and ministries
 do $$
 declare
   u record;
@@ -227,7 +260,8 @@ begin
   for u in select * from (values
     ('00000000-0000-4000-f000-000000000001'::uuid, 'admin.boko@local.test'),
     ('00000000-0000-4000-f000-000000000002'::uuid, 'bishop.klpt@local.test'),
-    ('00000000-0000-4000-f000-000000000003'::uuid, 'member@local.test')) as t(id, email)
+    ('00000000-0000-4000-f000-000000000003'::uuid, 'member@local.test'),
+    ('00000000-0000-4000-f000-000000000004'::uuid, 'verifier@local.test')) as t(id, email)
   loop
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                             raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -251,7 +285,18 @@ insert into public.users (id, auth_user_id, record_source, public_id, first_name
    '00000000-0000-4000-d000-000000001001', '00000000-0000-4000-a000-000000000001', 'approved', true),
   ('00000000-0000-4000-e000-000000000102', '00000000-0000-4000-f000-000000000002', 'self', 'CF-BISHP1',
    'Elias', 'Kaaya', 'Kaaya', 'Elias Kaaya', 'Bishop Elias Kaaya', 1, 'bishop.klpt@local.test', true,
-   null, '00000000-0000-4000-a000-000000000001', 'not_connected', true);
+   null, '00000000-0000-4000-a000-000000000001', 'not_connected', true),
+  ('00000000-0000-4000-e000-000000000104', '00000000-0000-4000-f000-000000000004', 'self', 'CF-VERIF1',
+   'Neema', 'Shayo', 'Shayo', 'Neema Shayo', 'Neema Shayo', 2, 'verifier@local.test', true,
+   null, null, 'not_connected', true);
+
+-- The ChurchFleva team role that verifies new organisations' churches.
+insert into public.system_roles (id, name, code, description, can_verify_churches)
+values ('00000000-0000-4000-9000-000000000001', 'Church verifier', 'church_verifier',
+        'Verifies new churches, independent churches and ministries', true)
+on conflict do nothing;
+insert into public.system_role_assignments (user_id, system_role_id)
+values ('00000000-0000-4000-e000-000000000104', '00000000-0000-4000-9000-000000000001');
 
 insert into public.memberships (user_id, church_id, domain_id, status, is_admin, role_type_id) values
   ('00000000-0000-4000-e000-000000000101', '00000000-0000-4000-d000-000000001001',

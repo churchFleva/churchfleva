@@ -11,6 +11,7 @@ import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
+import '../vocabulary.dart';
 import '../widgets/onboarding_ui.dart';
 
 /// Partial link waiting for approval, then connected or not confirmed.
@@ -264,14 +265,17 @@ class MembershipStatusScreen extends StatelessWidget {
               body: tr(
                 context,
                 'You are now a verified member. Finish your profile so your '
-                    'church can place you in a cell and know how you can serve.',
+                    'church can place you in ${vocab.aOrAn(context, Term.cell)} '
+                    'and know how you can serve.',
                 'Sasa wewe ni mshirika aliyethibitishwa. Kamilisha wasifu wako ili '
-                    'kanisa likuweke kwenye seli na kujua unavyoweza kutumika.',
+                    'kanisa likuweke kwenye ${vocab.inSentence(context, Term.cell)} '
+                    'na kujua unavyoweza kutumika.',
               ),
               details: [
                 _Checklist(items: [
                   tr(context, 'Complete your profile', 'Kamilisha wasifu wako'),
-                  tr(context, 'Join a cell', 'Jiunge na seli'),
+                  tr(context, 'Join ${vocab.aOrAn(context, Term.cell)}',
+                      'Jiunge na ${vocab.inSentence(context, Term.cell)}'),
                   tr(context, 'Follow your pastor', 'Mfuate mchungaji wako'),
                   tr(context, 'Attend your first event',
                       'Hudhuria tukio lako la kwanza'),
@@ -335,15 +339,17 @@ class ChurchStatusScreen extends StatelessWidget {
                     (
                       tr(context, 'You are', 'Wewe ni'),
                       draft.isSeniorPastor
-                          ? tr(context, 'Senior Pastor', 'Mchungaji Kiongozi')
+                          ? vocab.one(context, Term.seniorPastor)
                           : draft.applicantPosition.isEmpty
-                              ? tr(context, 'Authorised by the Senior Pastor',
-                                  'Umeidhinishwa na Mchungaji Kiongozi')
+                              ? tr(
+                                  context,
+                                  'Authorised by the ${vocab.one(context, Term.seniorPastor)}',
+                                  'Umeidhinishwa na ${vocab.one(context, Term.seniorPastor)}')
                               : draft.applicantPosition
                     ),
                     if (!draft.isSeniorPastor)
                       (
-                        tr(context, 'Senior Pastor', 'Mchungaji Kiongozi'),
+                        vocab.one(context, Term.seniorPastor),
                         '${draft.pastorFirstName} ${draft.pastorSurname} · ${draft.pastorPhone}'
                       ),
                     if (draft.address.isNotEmpty || draft.city.isNotEmpty)
@@ -364,12 +370,25 @@ class ChurchStatusScreen extends StatelessWidget {
                         tr(
                           context,
                           [
-                            _count(draft.cells.length, 'cell', 'cells'),
-                            _count(draft.departments.length, 'department',
-                                'departments'),
-                            _count(draft.groups.length, 'group', 'groups'),
+                            _count(
+                                draft.cells.length,
+                                vocab.inSentence(context, Term.cell),
+                                vocab.inSentence(context, Term.cell,
+                                    plural: true)),
+                            _count(
+                                draft.departments.length,
+                                vocab.inSentence(context, Term.department),
+                                vocab.inSentence(context, Term.department,
+                                    plural: true)),
+                            _count(
+                                draft.groups.length,
+                                vocab.inSentence(context, Term.group),
+                                vocab.inSentence(context, Term.group,
+                                    plural: true)),
                           ].join(' · '),
-                          'Seli ${draft.cells.length} · idara ${draft.departments.length} · vikundi ${draft.groups.length}',
+                          '${vocab.many(context, Term.cell)} ${draft.cells.length} · '
+                              '${vocab.inSentence(context, Term.department, plural: true)} ${draft.departments.length} · '
+                              '${vocab.inSentence(context, Term.group, plural: true)} ${draft.groups.length}',
                         )
                       ),
                   ]),
@@ -378,9 +397,10 @@ class ChurchStatusScreen extends StatelessWidget {
                     icon: Icons.sms_outlined,
                     text: tr(
                       context,
-                      'We may contact the Senior Pastor to confirm this request.',
-                      'Tunaweza kuwasiliana na Mchungaji Kiongozi kuthibitisha '
-                          'ombi hili.',
+                      'We may contact the ${vocab.one(context, Term.seniorPastor)} '
+                          'to confirm this request.',
+                      'Tunaweza kuwasiliana na ${vocab.one(context, Term.seniorPastor)} '
+                          'kuthibitisha ombi hili.',
                     ),
                   ),
                 PreviewPanel(actions: {
