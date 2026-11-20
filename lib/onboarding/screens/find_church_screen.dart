@@ -12,6 +12,7 @@ import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_routes.dart';
 import '../onboarding_session.dart';
+import '../vocabulary.dart';
 import '../widgets/church_map.dart';
 import '../widgets/onboarding_ui.dart';
 import 'place_search_screen.dart';
@@ -37,11 +38,19 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
   final _query = TextEditingController();
   Timer? _debounce;
 
-  /// Denominations to filter by (shared app only).
+  /// Every organisation (shared app only): denominations to filter by, and
+  /// independent churches and ministries.
   List<Domain> _domains = [];
 
   /// The chosen denomination; null means all of them.
   Domain? _domain;
+
+  /// Filter to independent churches and ministries (shared app only).
+  bool _independentOnly = false;
+  static const _independentKey = '__independent';
+
+  /// A dedicated app for one independent church opens it straight away.
+  bool _openedOnly = false;
 
   /// Churches are sorted by distance from here when set: the user's
   /// position ([_nearMe]) or a searched place ([_placeName]).
@@ -79,9 +88,10 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
       return;
     }
     if (_dedicated) {
-      // A dedicated app belongs to one denomination: never ask for it.
+      // A dedicated app belongs to one organisation: never ask for it.
       _domain =
           all.where((d) => d.matches(AppEdition.current.domainId)).firstOrNull;
+      _session.useOrganisationWords(_domain);
     } else {
       _domains = all;
     }
@@ -106,11 +116,35 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
       setState(() => _results = const []);
       return;
     }
-    // In the shared app, guests only see denominations that allow them.
+    // In the shared app, guests only see organisations that allow them.
     final allowed = _domains.map((d) => d.id).toSet();
-    setState(() => _results = _dedicated || allowed.isEmpty
+    var shown = _dedicated || allowed.isEmpty
         ? list
-        : list.where((c) => allowed.contains(c.domainId)).toList());
+        : list.where((c) => allowed.contains(c.domainId)).toList();
+    if (_independentOnly) {
+      shown = shown
+          .where((c) => c.organisationKind != OrganisationKind.denomination)
+          .toList();
+    }
+    setState(() => _results = shown);
+    _openIfOnlyChurch(shown);
+  }
+
+  /// A dedicated app for an independent church with one location: there is
+  /// nothing to search, so its church opens at once (still closable).
+  void _openIfOnlyChurch(List<Church> shown) {
+    if (_openedOnly ||
+        !_dedicated ||
+        _domain == null ||
+        _domain!.isDenomination ||
+        shown.length != 1 ||
+        _query.text.isNotEmpty) {
+      return;
+    }
+    _openedOnly = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openChurch(shown.single);
+    });
   }
 
   void _onQuery(String _) {
@@ -206,10 +240,23 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
     );
   }
 
-  /// The denomination name to show on a church, shared app only.
-  String? _denominationOf(Church church) => _dedicated
-      ? null
-      : _domains.where((d) => d.id == church.domainId).firstOrNull?.shortName;
+  /// What a church belongs to, shared app only: its denomination's short
+  /// name, or "Independent" / "Ministry".
+  String? _denominationOf(Church church) {
+    if (_dedicated) return null;
+    return switch (church.organisationKind) {
+      OrganisationKind.independentChurch =>
+        tr(context, 'Independent', 'Kanisa huru'),
+      OrganisationKind.ministry => tr(context, 'Ministry', 'Huduma'),
+      OrganisationKind.denomination => _domains
+              .where((d) => d.id == church.domainId)
+              .firstOrNull
+              ?.shortName ??
+          (church.organisationShortName.isEmpty
+              ? null
+              : church.organisationShortName),
+    };
+  }
 
   Future<void> _scanQr() async {
     final c = OnbColors.of(context);
@@ -267,10 +314,12 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: _domain == null ? c.line : c.primary),
     );
+    final value = _independentOnly ? _independentKey : _domain?.id;
+    final hasIndependent = _domains.any((d) => !d.isDenomination);
     return DropdownButtonFormField<String?>(
       // Rebuilt when the selection changes so the field shows it.
-      key: ValueKey(_domain?.id),
-      initialValue: _domain?.id,
+      key: ValueKey(value),
+      initialValue: value,
       isExpanded: true,
       dropdownColor: c.surface,
       borderRadius: BorderRadius.circular(14),
@@ -291,7 +340,7 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
           value: null,
           child: Text(tr(context, 'All denominations', 'Madhehebu yote')),
         ),
-        for (final d in _domains)
+        for (final d in _domains.where((d) => d.isDenomination))
           DropdownMenuItem<String?>(
             value: d.id,
             child: Text(
@@ -299,9 +348,19 @@ class _FindChurchScreenState extends State<FindChurchScreen> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+        if (hasIndependent)
+          DropdownMenuItem<String?>(
+            value: _independentKey,
+            child: Text(
+              tr(context, 'Independent churches and ministries',
+                  'Makanisa huru na huduma'),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
       ],
       onChanged: (id) {
         setState(() {
+          _independentOnly = id == _independentKey;
           _domain = _domains.where((d) => d.id == id).firstOrNull;
         });
         _search();
@@ -563,8 +622,10 @@ class _NotListedCard extends StatelessWidget {
                   Text(
                     tr(
                       context,
-                      'Senior Pastors, or someone on their behalf, can add it.',
-                      'Mchungaji Kiongozi, au mtu kwa niaba yake, anaweza kuliongeza.',
+                      '${vocab.many(context, Term.seniorPastor)}, or someone '
+                          'on their behalf, can add it.',
+                      '${vocab.one(context, Term.seniorPastor)}, au mtu kwa '
+                          'niaba yake, anaweza kuliongeza.',
                     ),
                     style: TextStyle(color: c.muted, fontSize: 13),
                   ),

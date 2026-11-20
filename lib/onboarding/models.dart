@@ -34,7 +34,24 @@ enum Gender { male, female }
 
 enum AgeGroup { child, youth, adult, elder }
 
-/// A denomination (domain), e.g. KLPT or TAG.
+/// What kind of organisation a domain is (`domains.kind`). Independent
+/// churches and ministries have their own structure and words, like a
+/// denomination, but are not part of one.
+enum OrganisationKind {
+  denomination('denomination'),
+  independentChurch('independent_church'),
+  ministry('ministry');
+
+  const OrganisationKind(this.code);
+
+  final String code;
+
+  static OrganisationKind fromCode(String? code) =>
+      values.where((k) => k.code == code).firstOrNull ?? denomination;
+}
+
+/// An organisation (domain): a denomination such as KLPT or TAG, an
+/// independent church, or a ministry.
 class Domain {
   const Domain({
     required this.id,
@@ -46,6 +63,9 @@ class Domain {
     required this.churchLevelLabel,
     required this.churchLevelLabelSw,
     String? slug,
+    this.kind = OrganisationKind.denomination,
+    this.hasFilterLevel = true,
+    this.terms,
     this.allowGuest = true,
     this.usesParentChurch = false,
     this.parentChurchLabel = 'Main church',
@@ -62,6 +82,17 @@ class Domain {
   final String name;
   final String shortName;
   final String description;
+
+  final OrganisationKind kind;
+
+  bool get isDenomination => kind == OrganisationKind.denomination;
+
+  /// Whether it has a level between the top and its churches to pick or
+  /// filter by (KLPT provinces). An independent church usually has none.
+  final bool hasFilterLevel;
+
+  /// Its own words for cells, the Senior Pastor and so on (`fn_terms`).
+  final Map<String, dynamic>? terms;
 
   /// The level members filter churches by, e.g. "Province" for KLPT.
   final String filterLevelLabel;
@@ -124,6 +155,9 @@ class Church {
     this.parentName,
     this.phone,
     this.photoUrl,
+    this.organisationKind = OrganisationKind.denomination,
+    this.organisationShortName = '',
+    this.terms,
     this.isVerified = true,
     this.allowGuest = true,
     this.hasLocation = true,
@@ -160,6 +194,15 @@ class Church {
 
   /// The church's photo (cover image or logo); initials are shown without.
   final String? photoUrl;
+
+  /// The kind and short name of its organisation ("KLPT", or "VCC" for an
+  /// independent church).
+  final OrganisationKind organisationKind;
+  final String organisationShortName;
+
+  /// Its words (organisation's, then the church's own), for the member's own
+  /// church only (`fn_terms`).
+  final Map<String, dynamic>? terms;
   final bool isVerified;
   final bool allowGuest;
 
@@ -288,6 +331,13 @@ class ChurchDraft {
 
   bool isSeniorPastor;
   String name;
+
+  /// Set when registering a new independent church or ministry instead of a
+  /// church in an existing organisation ([domainId] then stays null).
+  OrganisationKind? newOrganisation;
+
+  /// A new independent church that has, or plans, more than one location.
+  bool hasBranches = false;
   String? domainId;
   String? unitId;
   bool isBranch;

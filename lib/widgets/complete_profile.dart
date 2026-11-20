@@ -18,6 +18,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import '/onboarding/widgets/church_map.dart' show baseMapLayers;
 import '/onboarding/models.dart' show PrivacyLevel;
 import '/onboarding/screens/location_picker_screen.dart';
+import '/onboarding/vocabulary.dart';
 import '/onboarding/widgets/date_wheel_picker.dart';
 import '/onboarding/widgets/onboarding_ui.dart' show PrivacySelector;
 
@@ -742,25 +743,31 @@ class _CompleteProfileState extends State<CompleteProfile>
         ),
         _Page(
           1,
-          _s('Your cell', 'Seli yako'),
+          vocab.your(context, Term.cell),
           _s(
-            'Fellowship, attendance and care happen through your cell.',
-            'Ushirika, mahudhurio na huduma hupitia seli yako.',
+            'Fellowship, attendance and care happen through your '
+                '${vocab.inSentence(context, Term.cell)}.',
+            'Ushirika, mahudhurio na huduma hupitia '
+                '${vocab.your(context, Term.cell).toLowerCase()}.',
           ),
           _cellPage,
           canNext: () => _cellId != null,
         ),
         _Page(
           1,
-          _s('Fellowship groups', 'Vikundi vya ushirika'),
-          _s('Choose the groups you belong to.',
-              'Chagua vikundi unavyoshiriki.'),
+          vocab.many(context, Term.group),
+          _s(
+              'Choose the '
+                  '${vocab.inSentence(context, Term.group, plural: true)} '
+                  'you belong to.',
+              'Chagua ${vocab.inSentence(context, Term.group, plural: true)} '
+                  'unavyoshiriki.'),
           _groupsPage,
           optional: true,
         ),
         _Page(
           1,
-          _s('Departments', 'Idara'),
+          vocab.many(context, Term.department),
           _s('Where you serve in the church.', 'Mahali unapohudumu kanisani.'),
           _departmentsPage,
           optional: true,
@@ -1861,13 +1868,13 @@ class _CompleteProfileState extends State<CompleteProfile>
           _reviewKV(_s('Social', 'Mitandao'), socials.join(', ')),
         ]),
         _reviewSection(_s('Church', 'Kanisa'), 1, [
-          _reviewKV(_s('Cell', 'Seli'), label(_cellOptions, _cellId)),
+          _reviewKV(vocab.one(context, Term.cell), label(_cellOptions, _cellId)),
           _reviewKV(
-            _s('Groups', 'Vikundi'),
+            vocab.many(context, Term.group),
             picked(_groupOptions, _groupIds).join(', '),
           ),
           _reviewKV(
-            _s('Departments', 'Idara'),
+            vocab.many(context, Term.department),
             picked(_departmentOptions, _departmentIds).join(', '),
           ),
         ]),

@@ -6,6 +6,7 @@ import '../models.dart';
 import '../onboarding_flow.dart';
 import '../onboarding_repository.dart';
 import '../onboarding_session.dart';
+import '../vocabulary.dart';
 import '../widgets/onboarding_ui.dart';
 import 'create_church_screen.dart' show ChurchPinCard, pickChurchPin;
 
@@ -164,26 +165,35 @@ class _ChurchSetupScreenState extends State<ChurchSetupScreen> {
         ),
         _ListEditor(
           icon: Icons.groups_2_outlined,
-          title: tr(context, 'Cells', 'Seli'),
+          title: vocab.many(context, Term.cell),
           subtitle: tr(context, 'Home fellowships members can join',
               'Ushirika wa nyumbani ambao washirika wanaweza kujiunga'),
-          addLabel: tr(context, 'Add a cell', 'Ongeza seli'),
+          addLabel: tr(
+              context,
+              'Add ${vocab.aOrAn(context, Term.cell)}',
+              'Ongeza ${vocab.inSentence(context, Term.cell)}'),
           hint: tr(context, 'e.g. Morning Star', 'mf. Nyota ya Asubuhi'),
           items: _draft.cells,
           onChanged: () => setState(() {}),
         ),
         _ListEditor(
           icon: Icons.account_tree_outlined,
-          title: tr(context, 'Departments', 'Idara'),
-          addLabel: tr(context, 'Add a department', 'Ongeza idara'),
+          title: vocab.many(context, Term.department),
+          addLabel: tr(
+              context,
+              'Add ${vocab.aOrAn(context, Term.department)}',
+              'Ongeza ${vocab.inSentence(context, Term.department)}'),
           items: _draft.departments,
           suggestions: _suggestions.departments,
           onChanged: () => setState(() {}),
         ),
         _ListEditor(
           icon: Icons.diversity_3_outlined,
-          title: tr(context, 'Groups', 'Vikundi'),
-          addLabel: tr(context, 'Add a group', 'Ongeza kikundi'),
+          title: vocab.many(context, Term.group),
+          addLabel: tr(
+              context,
+              'Add ${vocab.aOrAn(context, Term.group)}',
+              'Ongeza ${vocab.inSentence(context, Term.group)}'),
           items: _draft.groups,
           suggestions: _suggestions.groups,
           onChanged: () => setState(() {}),

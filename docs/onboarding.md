@@ -139,21 +139,29 @@ Two ways in: **"Registering your church? Start here"** on the sign-in screen
 listed?"** on Find your church.
 
 1. **Who are you?** "I am the Senior Pastor" (register directly) or "The
-   Senior Pastor authorised me" (register on their behalf).
-2. **Church details, essentials only**: official name, denomination (shared
-   edition only), the filter-level unit (KLPT: Province), and, for
-   denominations that use it, whether it is a main church or a branch and
-   which one it is under (KLPT: Parish or Branch).
-3. **Delegate only**: the Senior Pastor's names and phone, and the delegate's
+   Senior Pastor authorised me" (register on their behalf). The title follows
+   the organisation's words, e.g. "Bishop" (docs/org-structure.md).
+2. **What are you registering?** (shared edition only): a church in a
+   denomination, an independent church (one location, or a main church with
+   branches) or a ministry. An independent church or ministry becomes a new
+   organisation with a starting set of levels, verified by the ChurchFleva
+   team.
+3. **Church details, essentials only**: official name, denomination (shared
+   edition, churches in a denomination only), the filter-level unit when the
+   organisation has one (KLPT: Province), and, where churches can be
+   branches, whether it is a main church or a branch. In a denomination the
+   person names the main church it is under (KLPT: Parish or Branch); in an
+   independent church a branch belongs to its main church automatically.
+4. **Delegate only**: the Senior Pastor's names and phone, and the delegate's
    own position in the church (Secretary, Elder, Administrator, ...). We may
    contact the pastor to confirm.
-4. **Review and submit**, "usually 24 to 48 hours". The church is created as
+5. **Review and submit**, "usually 24 to 48 hours". The church is created as
    `pending_verification` and is reviewed by the **domain admin, or anyone the
    domain admin grants the verify churches permission** (for example a
    province bishop's office). The system admin steps in only for a domain with
    no admin yet. The creator becomes the church's first admin in a pending
    state.
-5. **Church setup** while pending: address and contact, map pin, service
+6. **Church setup** while pending: address and contact, map pin, service
    times, About, and the first cells, departments and groups (with the
    denomination's suggested names one tap away). Members can already ask to
    join. On verification the church gets the badge, the trial starts (see
@@ -348,6 +356,18 @@ Then `supabase/migrations/20261120090000_profile_privacy_home_photo.sql`:
 | `fn_church_json` returns `photo_url` | Church lists show the church's photo (cover image, else logo), or initials |
 | `save_my_profile` saves the home pin and `contact_methods` | Otherwise unchanged |
 
+Then `supabase/migrations/20261121090000_organisations_levels_vocabulary.sql`
+(see docs/org-structure.md):
+
+| Change | Why |
+| --- | --- |
+| `domains.kind` (`denomination`, `independent_church`, `ministry`) and `created_by` | Independent churches and ministries, not only denominations |
+| `org_levels.level_type` (`headquarters`, `regional`, `local_church`, `fellowship`), filled in by a trigger when missing | Different names, same meaning |
+| `org_terms` and `fn_terms` | Each organisation's (and church's) own words, e.g. Zone for cell |
+| `submit_church` takes `organisation: {kind, has_branches}` instead of a domain; `fn_create_organisation` makes it with starting levels; a church with no level to pick sits under the headquarters | Registering an independent church or ministry |
+| `decide_church`: approving the first church of a new organisation verifies it and makes the applicant its admin | No denomination admin exists for a new organisation |
+| `list_domains` and `fn_church_json` return the kind, the words, and whether there is a filter level | Find church labels and a dedicated app for an independent church |
+
 ## Backend functions
 
 The app never writes onboarding tables directly. It calls these database
@@ -372,7 +392,10 @@ functions as an admin (or from the Supabase SQL editor).
 `supabase start` runs the backend in Docker; `supabase db reset` applies the
 migrations and `supabase/seed.sql` (sample denominations, churches and
 records with no login: Grace Anna Mollel, born 14 March 1990, and her son
-Joseph Mollel, phone ending 0777). Point the app at it with
+Joseph Mollel, phone ending 0777; and Victory Christian Centre, an
+independent church with branches that says "Zone" and "Bishop"). The test
+logins include `verifier@local.test`, the ChurchFleva team role that verifies
+independent churches and ministries. Point the app at it with
 `--dart-define=SUPABASE_URL=http://127.0.0.1:54321` and the local anon key
 from `supabase status`. The seed never reaches the live project.
 

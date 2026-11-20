@@ -261,8 +261,13 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       'p': {
         'is_senior_pastor': draft.isSeniorPastor,
         'name': draft.name.trim(),
-        'domain_id': draft.domainId,
-        'unit_id': draft.unitId,
+        'domain_id': draft.newOrganisation == null ? draft.domainId : null,
+        'unit_id': draft.newOrganisation == null ? draft.unitId : null,
+        if (draft.newOrganisation != null)
+          'organisation': {
+            'kind': draft.newOrganisation!.code,
+            'has_branches': draft.hasBranches,
+          },
         'is_branch': draft.isBranch,
         'parent_name': draft.isBranch ? draft.parentName.trim() : null,
         'address': draft.address.trim(),
@@ -316,6 +321,9 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
   static Domain _domain(Map<String, dynamic> r) => Domain(
         id: r['id'] as String,
         slug: r['slug'] as String?,
+        kind: OrganisationKind.fromCode(r['kind'] as String?),
+        hasFilterLevel: r['has_filter_level'] != false,
+        terms: (r['terms'] as Map?)?.cast<String, dynamic>(),
         name: r['name'] as String,
         shortName: r['short_name'] as String,
         description: r['description'] as String? ?? '',
@@ -357,6 +365,9 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       parentName: r['parent_name'] as String?,
       phone: r['phone'] as String?,
       photoUrl: r['photo_url'] as String?,
+      organisationKind: OrganisationKind.fromCode(r['domain_kind'] as String?),
+      organisationShortName: r['domain_short_name'] as String? ?? '',
+      terms: (r['terms'] as Map?)?.cast<String, dynamic>(),
       isVerified: r['is_verified'] == true,
       allowGuest: r['allow_guest'] == true,
       cells: options(r['cells']),

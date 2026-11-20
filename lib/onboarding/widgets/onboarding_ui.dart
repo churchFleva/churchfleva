@@ -559,12 +559,14 @@ class _Chip extends StatelessWidget {
                 const Icon(Icons.check_rounded, size: 16, color: Colors.white),
                 const SizedBox(width: 6),
               ],
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : c.text,
-                  fontSize: 14.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? Colors.white : c.text,
+                    fontSize: 14.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -1077,9 +1079,8 @@ class ChurchCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          border: showDivider
-              ? Border(bottom: BorderSide(color: c.line))
-              : null,
+          border:
+              showDivider ? Border(bottom: BorderSide(color: c.line)) : null,
         ),
         child: Row(
           children: [
@@ -1110,12 +1111,16 @@ class ChurchCard extends StatelessWidget {
                   Row(
                     children: [
                       if (denomination != null) ...[
-                        Text(
-                          denomination!,
-                          style: TextStyle(
-                            color: c.primary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            denomination!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.primary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         Text('  ·  ',
