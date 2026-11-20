@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '/app/app.dart';
 import '/app/edition.dart';
 import '/app/router.dart';
+import '/modules/church_modules_screen.dart';
+import '/modules/organisation_modules_screen.dart';
 import '/routes/authentication_route.dart';
 import '/routes/complete_profile_route.dart';
 import '../models.dart';
@@ -200,6 +202,39 @@ class FlowPreviewScreen extends StatelessWidget {
               s.setMembership(await _boko(), RequestStatus.approved);
               if (context.mounted) {
                 context.pushNamed(CompleteProfileRoute.routeName);
+              }
+            },
+          ),
+        ]
+      ),
+      (
+        'Church freedom (docs/modules.md)',
+        [
+          _Scenario(
+            Icons.tune_rounded,
+            'Church admin: modules',
+            'Switch modules for the church; KLPT has locked the Forum, so ask '
+                'to unlock it, or ask for something new.',
+            () async {
+              OnboardingRepository.useSampleData();
+              s.reset();
+              s.setMembership(await _boko(), RequestStatus.approved);
+              if (context.mounted) {
+                context.pushNamed(ChurchModulesScreen.routeName);
+              }
+            },
+          ),
+          _Scenario(
+            Icons.account_tree_outlined,
+            'Denomination admin: modules for all churches',
+            'Defaults and rules per module, what churches may change, and '
+                'requests from churches.',
+            () async {
+              OnboardingRepository.useSampleData();
+              s.reset();
+              s.setMembership(await _boko(), RequestStatus.approved);
+              if (context.mounted) {
+                context.pushNamed(OrganisationModulesScreen.routeName);
               }
             },
           ),

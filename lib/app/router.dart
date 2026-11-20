@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '/auth/auth_user.dart';
+import '/modules/church_modules_screen.dart';
+import '/modules/organisation_modules_screen.dart';
 import '/onboarding/onboarding_routes.dart';
 import '/onboarding/screens/basic_profile_screen.dart';
 import '/onboarding/screens/church_setup_screen.dart';
@@ -72,6 +74,13 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const CompleteProfileRoute()),
       route(AuthenticationRoute.routeName, AuthenticationRoute.routePath,
           () => const AuthenticationRoute()),
+
+      // Modules and church freedom: see docs/modules.md.
+      route(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
+          () => const ChurchModulesScreen()),
+      route(OrganisationModulesScreen.routeName,
+          OrganisationModulesScreen.routePath,
+          () => const OrganisationModulesScreen()),
 
       // Onboarding: see docs/onboarding.md.
       route(OnbRoutes.preview, OnbRoutes.previewPath,

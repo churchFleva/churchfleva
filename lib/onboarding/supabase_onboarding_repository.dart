@@ -21,6 +21,11 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
   @override
   bool get isSample => false;
 
+  /// Calls a database function, turning failures into
+  /// [OnboardingException] codes. Shared with other backends (modules).
+  Future<T> rpc<T>(String fn, [Map<String, dynamic>? params]) =>
+      _rpc<T>(fn, params);
+
   Future<T> _rpc<T>(String fn, [Map<String, dynamic>? params]) async {
     try {
       final result = await _db.rpc(fn, params: params).timeout(_timeout);
@@ -368,6 +373,8 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       organisationKind: OrganisationKind.fromCode(r['domain_kind'] as String?),
       organisationShortName: r['domain_short_name'] as String? ?? '',
       terms: (r['terms'] as Map?)?.cast<String, dynamic>(),
+      modules: (r['modules'] as Map?)
+          ?.map((k, v) => MapEntry(k as String, v == true)),
       isVerified: r['is_verified'] == true,
       allowGuest: r['allow_guest'] == true,
       cells: options(r['cells']),

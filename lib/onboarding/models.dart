@@ -158,6 +158,7 @@ class Church {
     this.organisationKind = OrganisationKind.denomination,
     this.organisationShortName = '',
     this.terms,
+    this.modules,
     this.isVerified = true,
     this.allowGuest = true,
     this.hasLocation = true,
@@ -203,6 +204,10 @@ class Church {
   /// Its words (organisation's, then the church's own), for the member's own
   /// church only (`fn_terms`).
   final Map<String, dynamic>? terms;
+
+  /// Which optional modules are on, e.g. {"forum": false}, for the member's
+  /// own church only (docs/modules.md).
+  final Map<String, bool>? modules;
   final bool isVerified;
   final bool allowGuest;
 

@@ -291,12 +291,24 @@ insert into public.users (id, auth_user_id, record_source, public_id, first_name
    null, null, 'not_connected', true);
 
 -- The ChurchFleva team role that verifies new organisations' churches.
-insert into public.system_roles (id, name, code, description, can_verify_churches)
+insert into public.system_roles (id, name, code, description, can_verify_churches, can_manage_churches)
 values ('00000000-0000-4000-9000-000000000001', 'Church verifier', 'church_verifier',
-        'Verifies new churches, independent churches and ministries', true)
+        'Verifies new churches, independent churches and ministries; decides module requests', true, true)
 on conflict do nothing;
 insert into public.system_role_assignments (user_id, system_role_id)
 values ('00000000-0000-4000-e000-000000000104', '00000000-0000-4000-9000-000000000001');
+
+-- Modules (docs/modules.md) ----------------------------------------------------
+-- KLPT keeps the Forum off for all its churches; Victory Christian Centre
+-- turns Giving on; KLPT has its own hymn book that others can ask for.
+insert into public.feature_settings (feature_key, domain_id, church_id, enabled, policy) values
+  ('forum', '00000000-0000-4000-a000-000000000001', null, false, 'always_off'),
+  ('giving', '00000000-0000-4000-a000-000000000004', null, true, 'church_decides');
+insert into public.features (key, name_en, name_sw, description_en, description_sw, icon, category,
+                             default_on, owner_domain_id, is_listed, sort_order) values
+  ('klpt_hymnal', 'Hymn book', 'Kitabu cha nyimbo', 'Tenzi za Rohoni with words and tunes',
+   'Tenzi za Rohoni pamoja na maneno na sauti', 'music_note', 'special', true,
+   '00000000-0000-4000-a000-000000000001', true, 200);
 
 insert into public.memberships (user_id, church_id, domain_id, status, is_admin, role_type_id) values
   ('00000000-0000-4000-e000-000000000101', '00000000-0000-4000-d000-000000001001',
