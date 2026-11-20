@@ -13,6 +13,7 @@ import '/onboarding/onboarding_session.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
 import '/routes/authentication_route.dart';
 import 'admin_repository.dart';
+import 'church_people_screen.dart';
 
 /// Home → Admin panel: what this person may manage (docs/modules.md, "Admin
 /// tools"). Church admins see their church's modules; organisation admins
@@ -35,6 +36,7 @@ class AdminHubScreen extends StatefulWidget {
 class _AdminHubScreenState extends State<AdminHubScreen> {
   AdminRoles? _roles;
   int? _toVerify;
+  int? _peopleWaiting;
 
   @override
   void initState() {
@@ -50,6 +52,12 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     if (roles.verifies) {
       final pending = await runGuarded(context, repo.pendingChurches);
       if (mounted) setState(() => _toVerify = pending?.length);
+    }
+    final church = OnboardingSession.instance.church?.id ??
+        (roles.churchIds.isEmpty ? null : roles.churchIds.first);
+    if (church != null && mounted) {
+      final people = await runGuarded(context, () => repo.churchPeople(church));
+      if (mounted) setState(() => _peopleWaiting = people?.waiting);
     }
   }
 
@@ -87,6 +95,21 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
                   'Kanisa lako linatumia nini'),
               subtitle: session.church?.name ?? '',
               onTap: () => context.pushNamed(ChurchModulesScreen.routeName),
+            ),
+          if (ownChurch)
+            _HubRow(
+              icon: Icons.groups_outlined,
+              title: tr(context, 'People', 'Watu'),
+              subtitle: _peopleWaiting == null || _peopleWaiting == 0
+                  ? tr(context, 'Members, requests to join and admins',
+                      'Washirika, maombi ya kujiunga na wasimamizi')
+                  : tr(context, '$_peopleWaiting waiting',
+                      '$_peopleWaiting wanasubiri'),
+              badge: _peopleWaiting ?? 0,
+              onTap: () async {
+                await context.pushNamed(ChurchPeopleScreen.routeName);
+                _load();
+              },
             ),
           if (roles.verifies)
             _HubRow(
@@ -242,7 +265,7 @@ class _HubRow extends StatelessWidget {
 }
 
 /// Asks for an optional reason when declining. Null when cancelled.
-Future<(bool, String?)?> _confirmDecline(BuildContext context, String what) =>
+Future<(bool, String?)?> confirmDecline(BuildContext context, String what) =>
     showDialog<(bool, String?)>(
       context: context,
       builder: (_) => _DeclineDialog(what: what),
@@ -328,7 +351,7 @@ class _VerifyChurchesScreenState extends State<VerifyChurchesScreen> {
   Future<void> _decide(PendingChurch p, bool approve) async {
     String? reason;
     if (!approve) {
-      final answer = await _confirmDecline(context, p.churchName);
+      final answer = await confirmDecline(context, p.churchName);
       if (answer == null) return;
       reason = answer.$2;
     }
@@ -533,7 +556,7 @@ class _TeamScreenState extends State<TeamScreen> {
   Future<void> _decide(FeatureRequest r, bool approve) async {
     String? reason;
     if (!approve) {
-      final answer = await _confirmDecline(
+      final answer = await confirmDecline(
           context, r.title ?? r.featureKey ?? tr(context, 'this', 'hili'));
       if (answer == null) return;
       reason = answer.$2;

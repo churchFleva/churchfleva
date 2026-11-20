@@ -4,6 +4,9 @@ import '/modules/modules.dart';
 import '/onboarding/models.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/supabase_onboarding_repository.dart';
+import 'church_people.dart';
+
+export 'church_people.dart';
 
 /// What the signed-in person administers (`my_admin_roles`).
 @immutable
@@ -227,6 +230,20 @@ abstract class AdminRepository {
   /// Stops [personId] being an admin of the organisation. Its own admins
   /// can't remove the last one (`last_admin`); ChurchFleva can.
   Future<void> removeAdmin(String domainId, String personId);
+
+  /// Who is waiting to join, "Is this you?" claims, and the members. For
+  /// the church's admins and its organisation's admins.
+  Future<ChurchPeople> churchPeople(String churchId);
+
+  /// Approves or declines a request to join (and the dependants with it).
+  Future<void> decideJoin(String membershipId, bool approve, {String? reason});
+
+  /// Approves or declines an "Is this you?" claim.
+  Future<void> decideClaim(String claimId, bool approve, {String? reason});
+
+  /// Makes a member an admin of the church, or stops them being one. The
+  /// church's own admins can't remove the last one (`last_admin`).
+  Future<void> setChurchAdmin(String churchId, String personId, bool admin);
 }
 
 class SupabaseAdminRepository implements AdminRepository {
@@ -297,6 +314,31 @@ class SupabaseAdminRepository implements AdminRepository {
   Future<void> removeAdmin(String domainId, String personId) =>
       _db.rpc<dynamic>('remove_organisation_admin',
           {'p_domain': domainId, 'p_person': personId});
+
+  @override
+  Future<ChurchPeople> churchPeople(String churchId) async =>
+      ChurchPeople.fromJson(
+          ((await _db.rpc('church_people', {'p_church': churchId})) as Map)
+              .cast<String, dynamic>());
+
+  @override
+  Future<void> decideJoin(String membershipId, bool approve,
+          {String? reason}) =>
+      _db.rpc<dynamic>('decide_membership', {
+        'p_membership': membershipId,
+        'p_approve': approve,
+        'p_reason': reason
+      });
+
+  @override
+  Future<void> decideClaim(String claimId, bool approve, {String? reason}) =>
+      _db.rpc<dynamic>('decide_link',
+          {'p_request': claimId, 'p_approve': approve, 'p_reason': reason});
+
+  @override
+  Future<void> setChurchAdmin(String churchId, String personId, bool admin) =>
+      _db.rpc<dynamic>('set_church_admin',
+          {'p_church': churchId, 'p_person': personId, 'p_admin': admin});
 }
 
 /// Sample data for the design preview: the test account is on every team.
@@ -311,8 +353,52 @@ class SampleAdminRepository implements AdminRepository {
   final Map<String, List<String>> _access = {};
   final List<OrganisationSummary> _orgs = [];
   final Map<String, List<OrganisationAdmin>> _admins = {};
+  ChurchPeople _people = const ChurchPeople();
 
   void reset() {
+    _people = const ChurchPeople(
+      joining: [
+        JoinRequest(
+          membershipId: 'm-juma',
+          personId: 'p-juma',
+          name: 'Juma Mrema',
+          contact: '+255754000666',
+          dependants: ['Neema Mrema'],
+        ),
+      ],
+      claims: [
+        RecordClaim(
+          id: 'l-grace',
+          recordName: 'Grace Anna Mollel',
+          claimantName: 'Grace Mollel',
+          claimantContact: '+255713000777',
+          check: ClaimCheck.dateOfBirth,
+          genderMatches: true,
+          verifiedPhone: true,
+        ),
+      ],
+      members: [
+        ChurchMember(
+            personId: 'p-me',
+            name: 'Anna Mushi',
+            contact: '+255713000444',
+            isAdmin: true,
+            isMe: true),
+        ChurchMember(
+            personId: 'p-samson',
+            name: 'Samson Mollel',
+            contact: '+255713000888',
+            isAdmin: true),
+        ChurchMember(
+            personId: 'p-esther',
+            name: 'Esther Wambura Njau',
+            contact: '',
+            hasLogin: false),
+        ChurchMember(
+            personId: 'p-peter', name: 'Peter Swai', contact: '+255713000999'),
+      ],
+      canRemoveLast: true,
+    );
     _admins
       ..clear()
       ..['preview'] = const [
@@ -514,5 +600,68 @@ class SampleAdminRepository implements AdminRepository {
       for (final a in list)
         if (a.id != personId) a
     ];
+  }
+  @override
+  Future<ChurchPeople> churchPeople(String churchId) async {
+    await Future<void>.delayed(_delay);
+    if (_orgs.isEmpty) reset();
+    return _people;
+  }
+
+  @override
+  Future<void> decideJoin(String membershipId, bool approve,
+      {String? reason}) async {
+    await Future<void>.delayed(_delay);
+    final r = _people.joining.firstWhere((j) => j.membershipId == membershipId);
+    _people = ChurchPeople(
+      joining: [
+        for (final j in _people.joining)
+          if (j.membershipId != membershipId) j
+      ],
+      claims: _people.claims,
+      members: [
+        ..._people.members,
+        if (approve) ...[
+          ChurchMember(personId: r.personId, name: r.name, contact: r.contact),
+          for (final d in r.dependants)
+            ChurchMember(
+                personId: 'p-$d', name: d, contact: '', hasLogin: false),
+        ],
+      ],
+      canRemoveLast: _people.canRemoveLast,
+    );
+  }
+
+  @override
+  Future<void> decideClaim(String claimId, bool approve,
+      {String? reason}) async {
+    await Future<void>.delayed(_delay);
+    _people = ChurchPeople(
+      joining: _people.joining,
+      claims: [
+        for (final c in _people.claims)
+          if (c.id != claimId) c
+      ],
+      members: _people.members,
+      canRemoveLast: _people.canRemoveLast,
+    );
+  }
+
+  @override
+  Future<void> setChurchAdmin(
+      String churchId, String personId, bool admin) async {
+    await Future<void>.delayed(_delay);
+    final m = _people.members.firstWhere((m) => m.personId == personId,
+        orElse: () => throw const OnboardingException('not_member'));
+    if (admin && !m.hasLogin) throw const OnboardingException('no_login');
+    _people = ChurchPeople(
+      joining: _people.joining,
+      claims: _people.claims,
+      members: [
+        for (final x in _people.members)
+          x.personId == personId ? x.copyWith(isAdmin: admin) : x
+      ],
+      canRemoveLast: _people.canRemoveLast,
+    );
   }
 }

@@ -53,7 +53,7 @@ which shows each person what they look after (`my_admin_roles`):
 
 | Who | Sees |
 | --- | --- |
-| Church admin | What your church uses (modules) |
+| Church admin | What your church uses (modules), and People: requests to join, "Is this you?" claims, and the members, where they make members admins or stop them being one (`church_people`, `decide_membership`, `decide_link`, `set_church_admin`) |
 | Organisation admin (denomination, independent church or ministry HQ) | Its own churches to verify (`pending_church_requests`, `decide_church`), settings for all its churches, and its admins, where it adds or removes admins (`organisation_admins`, `appoint_organisation_admin`, `remove_organisation_admin`) |
 | ChurchFleva team (any active `system_roles` assignment) | New independent churches and ministries to verify (a system role with `can_verify_churches` or `can_manage_churches`); Organisations, with their admins and who has none yet, where they appoint an organisation's admin by the email or phone that person signed in with (`organisations_overview`, `appoint_organisation_admin`); module requests that reached ChurchFleva (`platform_feature_requests`); and special modules, which they can open to an organisation (`special_features`, `grant_feature_access`). The last three need `can_manage_churches` or `can_manage_domains` |
 
@@ -66,6 +66,15 @@ admin). ChurchFleva cannot decide a denomination's churches, change its
 settings or manage its churches' modules (`fn_may_decide_church`,
 `fn_is_domain_admin`). A denomination with no admin yet can't verify
 anything, so ChurchFleva appoints its first admin.
+
+**A church manages its own admins.** On People, a church admin makes
+another member an admin, or stops one being an admin; they stay a member.
+Only members who sign in to the app can be admins (`no_login`). A church's
+own admins can't remove its last admin (`last_admin`); its organisation's
+admins can, for example to replace an admin who left. People also lists who
+is waiting to join (with the dependants they added, decided together) and
+"Is this you?" claims, showing what matched. Server checks:
+`supabase/tests/church_people.sql`.
 
 **An organisation manages its own admins.** After ChurchFleva appoints the
 first admin, the organisation's admins add and remove each other (screen:

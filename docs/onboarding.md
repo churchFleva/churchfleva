@@ -385,7 +385,7 @@ is calling:
 | `create_my_profile` | Signed in | The basic profile as the person's own record (also "continue as a new member") |
 | `find_record_candidates`, `claim_record` | Signed in | Masked matches and the partial link; 20 searches an hour, 5 wrong answers a day |
 | `request_to_join`, `submit_church`, `save_church_setup`, `save_my_profile`, `church_families` | Signed in | Joining, registering and setting up a church, Complete profile, families of one's church |
-| `decide_membership`, `decide_link` | Church admin (or guardian, for a child's link) | Approve or decline; written to `audit_logs` |
+| `decide_membership`, `decide_link` | Church admin (or guardian, for a child's link) | Approve or decline, from Admin → People (`church_people`); written to `audit_logs` |
 | `decide_church` | The organisation's own admins; for a new independent church or ministry, ChurchFleva (a system role that can verify churches) | Verify or reject a church |
 
 Until the admin screens exist, approvals are made by calling the `decide_*`
