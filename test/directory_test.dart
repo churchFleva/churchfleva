@@ -95,11 +95,18 @@ void main() {
     expect(find.text('3 of 11'), findsOneWidget); // Grace, Joseph, Samson
 
     await tap(t, find.text('Grace Anna Mollel'));
-    expect(find.textContaining('Elder · KLPT Bethelehemu Boko', findRichText: true),
-        findsOneWidget);
-    expect(find.text('14 March'), findsOneWidget);
+    // The header: her role, and ways to reach her.
+    expect(find.text('Elder · KLPT Bethelehemu Boko'), findsOneWidget);
     expect(find.text('Call'), findsOneWidget);
     expect(find.text('WhatsApp'), findsOneWidget);
+    // About: personal details from her profile.
+    await scrollTo(t, find.text('14 March'));
+    await scrollTo(t, find.text('Nurse at Mwananyamala Hospital'));
+    await scrollTo(t, find.text('Healing'));
+    // Church: her family.
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Church'));
     await scrollTo(t, find.text('Zawadi Mollel'));
     expect(find.text('Family'), findsOneWidget);
   });
@@ -126,8 +133,11 @@ void main() {
 
   testWidgets('a private profile says how much is hidden', (t) async {
     await show(t, '${DirectoryPersonScreen.routePath}?id=p-peter');
-    expect(find.text('3 details are private.'), findsOneWidget);
+    await scrollTo(t, find.text('3 details are private.'));
     expect(find.text('Call'), findsNothing);
-    expect(find.textContaining('Cornerstone (cell)'), findsOneWidget);
+    await t.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Church'));
+    expect(find.text('Cornerstone (cell)'), findsOneWidget);
   });
 }

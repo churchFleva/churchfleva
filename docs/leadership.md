@@ -199,6 +199,27 @@ Assignments record `assigned_by`, `person_origin`, `ended_by` and
 `leader_removed`, `leadership_title_saved`, `leadership_title_retired`,
 `team_officer_set`).
 
+## History
+
+Every leadership change is kept, so anyone can see who led a church, a
+level or a team, and when (`supabase/migrations/20261201090000_leadership_history.sql`;
+checks in `supabase/tests/leadership_history.sql`).
+
+- **Titles at a church or level** (Senior Pastor, Bishop, Elder…): ending a term, or replacing a single holder, closes the assignment with its end date; it is never deleted.
+- **Teams** (departments, groups, cells): every change to the leader, vice, secretary or treasurer starts and ends a term in `team_officer_terms`. Database triggers record it, so it covers every path: naming officers, taking someone out of a team, a member leaving the church or being transferred, and closing a team. Leaders and officers who were in place when history began start their recorded term on that day.
+
+| Where | Shows |
+| --- | --- |
+| **Leadership history** (`/leadership/history?unit=…`, or `?kind=…&team=…`) | For each title or role: the current holder, then everyone before them, newest first, with their dates, as a timeline. Tap a name for their profile. |
+| Directory pages | **Leadership history**, for any church or level |
+| Team pages | **Leadership history**, under Leaders |
+| Leadership screen | **See the full history**, under Past leaders |
+| A person's profile | **Past roles**: titles and team roles they held before, with the years |
+
+Leaders are public figures in their organisation, so anyone signed in can
+see the history (`unit_leadership_history`, `team_leadership_history`).
+Notes left when a term ended are shown only to those who manage it.
+
 ## Directories and statistics
 
 These work at church, province and domain scope:
