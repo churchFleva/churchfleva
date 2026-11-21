@@ -10,6 +10,8 @@ import '/onboarding/onboarding_routes.dart';
 import '/onboarding/onboarding_session.dart';
 import '/leadership/leadership_screens.dart';
 import '/members/member_screens.dart';
+import '/teams/team_screens.dart';
+import '/teams/teams_repository.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
 import 'directory_repository.dart';
 
@@ -520,19 +522,26 @@ class _UnitBody extends StatelessWidget {
           _Section(tr(context, 'Leadership', 'Uongozi')),
           for (final l in u.leaders) _LeaderRow(leader: l),
         ],
+        // Departments and groups at any level; cells at a church.
+        if (u.departments.isNotEmpty) ...[
+          _Section(tr(context, 'Departments', 'Idara')),
+          for (final t in u.departments) _TeamCard(team: t, kind: TeamKind.department),
+        ],
+        if (u.groups.isNotEmpty) ...[
+          _Section(tr(context, 'Groups', 'Vikundi')),
+          for (final t in u.groups) _TeamCard(team: t, kind: TeamKind.group),
+        ],
+        if (u.cells.isNotEmpty) ...[
+          _Section(tr(context, 'Cells', 'Seli')),
+          for (final t in u.cells) _TeamCard(team: t, kind: TeamKind.cell, cell: true),
+        ],
+        _NavRow(
+          icon: Icons.diversity_3_outlined,
+          title: tr(context, 'Teams', 'Timu'),
+          subtitle: tr(context, 'Join a department, group or cell', 'Jiunge na idara, kikundi au seli'),
+          onTap: () => context.pushNamed(TeamsScreen.routeName, queryParameters: {'unit': u.id}),
+        ),
         if (church != null) ...[
-          if (u.departments.isNotEmpty) ...[
-            _Section(tr(context, 'Departments', 'Idara')),
-            for (final t in u.departments) _TeamCard(team: t),
-          ],
-          if (u.groups.isNotEmpty) ...[
-            _Section(tr(context, 'Groups', 'Vikundi')),
-            for (final t in u.groups) _TeamCard(team: t),
-          ],
-          if (u.cells.isNotEmpty) ...[
-            _Section(tr(context, 'Cells', 'Seli')),
-            for (final t in u.cells) _TeamCard(team: t, cell: true),
-          ],
           if (church.canSeeMembers && !compactChurch)
             _NavRow(
               icon: Icons.groups_outlined,
@@ -862,16 +871,20 @@ class _LeaderRow extends StatelessWidget {
 }
 
 class _TeamCard extends StatelessWidget {
-  const _TeamCard({required this.team, this.cell = false});
+  const _TeamCard({required this.team, required this.kind, this.cell = false});
 
   final DirectoryTeam team;
+  final TeamKind kind;
   final bool cell;
 
   @override
   Widget build(BuildContext context) {
     final c = OnbColors.of(context);
     final t = team;
-    return Container(
+    return GestureDetector(
+      onTap: () => context.pushNamed(TeamDetailScreen.routeName,
+          queryParameters: {'kind': kind.name, 'id': t.id}),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
       decoration: BoxDecoration(
@@ -926,6 +939,7 @@ class _TeamCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }
