@@ -9,6 +9,7 @@ before KLPT's real data is loaded.
 | `supabase/sample_live.sql` | Organisations, churches, member records without logins, and module settings (copied from `supabase/seed.sql`) |
 | `supabase/sample_live_accounts.sql` | Five sign-ins with their roles, created without a password |
 | `supabase/sample_live_directory.sql` | Directory: KLPT's leadership titles and leaders, 18 more people (mostly at Boko) with mixed privacy settings, department, group and cell leaders, and the Mollel family |
+| `supabase/sample_live_teams.sql` | Teams: KLPT's ministries (Youth, Women, Men, Worship, Children, Evangelism) linked to Boko's teams, Youth and Women at national level, Youth in Dar es Salaam, and a mix of joining rules |
 | `supabase/sample_live_remove.sql` | Removes all of it, and everything made with it |
 
 Run any of them with the Supabase CLI (no Docker or database password
@@ -76,7 +77,7 @@ Instead it loses its sign-in, roles and memberships, and its name, email and
 phone are replaced with "Removed sample".
 
 Load order: `sample_live.sql`, then `sample_live_accounts.sql`, then
-`sample_live_directory.sql`. If the sign-ins exist when the directory sample
+`sample_live_directory.sql`, then `sample_live_teams.sql`. If the sign-ins exist when the directory sample
 loads, `admin.boko@` becomes Boko's Senior Pastor and `bishop.klpt@` the Bishop
 of Dar es Salaam. All can be loaded again after removing. The same files load
 into the local database with `db query --local -f …`.

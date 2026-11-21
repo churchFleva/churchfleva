@@ -8,6 +8,7 @@ import '/admin/church_people_screen.dart';
 import '/directory/directory_screens.dart';
 import '/leadership/leadership_screens.dart';
 import '/members/member_screens.dart';
+import '/teams/team_screens.dart';
 import '/auth/auth_user.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -99,6 +100,15 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const DirectoryMembersScreen()),
       route(DirectoryPersonScreen.routeName, DirectoryPersonScreen.routePath,
           () => const DirectoryPersonScreen()),
+      // Teams: see docs/teams.md.
+      route(TeamsScreen.routeName, TeamsScreen.routePath,
+          () => const TeamsScreen()),
+      route(TeamDetailScreen.routeName, TeamDetailScreen.routePath,
+          () => const TeamDetailScreen()),
+      route(TeamFormScreen.routeName, TeamFormScreen.routePath,
+          () => const TeamFormScreen()),
+      route(MinistriesScreen.routeName, MinistriesScreen.routePath,
+          () => const MinistriesScreen()),
       // Members: see docs/membership.md.
       route(MemberScreen.routeName, MemberScreen.routePath,
           () => const MemberScreen()),

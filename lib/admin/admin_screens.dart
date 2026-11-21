@@ -15,6 +15,7 @@ import '/routes/authentication_route.dart';
 import 'admin_repository.dart';
 import 'church_people_screen.dart';
 import '/leadership/leadership_screens.dart';
+import '/teams/team_screens.dart';
 
 /// Home → Admin panel: what this person may manage (docs/modules.md, "Admin
 /// tools"). Church admins see their church's modules; organisation admins
@@ -131,6 +132,22 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
                 await context.pushNamed(VerifyChurchesScreen.routeName);
                 _load();
               },
+            ),
+          if (ownChurch)
+            _HubRow(
+              icon: Icons.diversity_3_outlined,
+              title: tr(context, 'Teams', 'Timu'),
+              subtitle: tr(context, 'Departments, groups and cells', 'Idara, vikundi na seli'),
+              onTap: () => context.pushNamed(TeamsScreen.routeName),
+            ),
+          for (final (id, name) in roles.organisations)
+            _HubRow(
+              icon: Icons.hub_outlined,
+              title: tr(context, '$name teams and ministries', 'Timu na huduma za $name'),
+              subtitle: tr(context, 'Departments and groups at every level',
+                  'Idara na vikundi katika kila ngazi'),
+              onTap: () => context.pushNamed(TeamsScreen.routeName,
+                  queryParameters: {'domain': id}),
             ),
           for (final (id, name) in roles.organisations)
             _HubRow(

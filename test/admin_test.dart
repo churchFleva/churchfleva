@@ -58,6 +58,11 @@ void main() {
   }
 
   Future<void> tap(WidgetTester t, Finder f) async {
+    // Lists build only what is on screen: scroll to it first.
+    if (f.evaluate().isEmpty) {
+      await t.scrollUntilVisible(f, 200,
+          scrollable: find.byType(Scrollable).first);
+    }
     await t.ensureVisible(f.first);
     await t.pumpAndSettle();
     await t.tap(f.first);
@@ -90,12 +95,20 @@ void main() {
     expect(find.text('2 waiting'), findsOneWidget);
     expect(find.text('3 waiting'), findsOneWidget);
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
-    expect(find.text('Leadership'), findsOneWidget);
-    expect(find.text('KLPT leadership'), findsOneWidget);
-    expect(find.text('KLPT admins'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('ChurchFleva team'), 200,
-        scrollable: find.byType(Scrollable).first);
-    expect(find.text('Organisations'), findsOneWidget);
+    // Further down the hub.
+    for (final row in [
+      'Leadership',
+      'Teams',
+      'KLPT teams and ministries',
+      'KLPT leadership',
+      'KLPT admins',
+      'Organisations',
+      'ChurchFleva team',
+    ]) {
+      await t.scrollUntilVisible(find.text(row), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text(row), findsOneWidget, reason: row);
+    }
 
     await tap(t, find.text('Settings for all KLPT churches'));
     expect(find.text('KLPT churches'), findsOneWidget);
@@ -176,7 +189,8 @@ void main() {
     await tap(t, find.byTooltip('Remove').last); // Anna, second
     expect(find.text('Stop being an admin of KLPT?'), findsOneWidget);
     await tap(t, find.widgetWithText(FilledButton, 'Remove'));
-    expect(find.text('Settings for all KLPT churches'), findsOneWidget);
+    // Back on the hub.
+    expect(find.byType(AdminHubScreen), findsOneWidget);
     expect(find.text('Anna Mushi is no longer an admin of KLPT.'),
         findsOneWidget);
   });
