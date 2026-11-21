@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '/app/router.dart';
 import '/directory/directory_repository.dart';
+import '/directory/directory_screens.dart';
 import '/leadership/leadership_history_screen.dart';
 import '/leadership/leadership_repository.dart';
 import '/onboarding/l10n.dart';
@@ -587,6 +588,8 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
                     ? tr(context, '${m.$2} (you)', '${m.$2} (wewe)')
                     : m.$2,
                 subtitle: _roleName(context, m.$3),
+                onTap: () => context.pushNamed(DirectoryPersonScreen.routeName,
+                    queryParameters: {'id': m.$1}),
                 trailing: t.canManage && !m.$4
                     ? IconButton(
                         tooltip: tr(context, 'Options', 'Chaguo'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '/app/router.dart';
 import '/directory/directory_repository.dart';
+import '/directory/directory_screens.dart';
 import '/onboarding/l10n.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
@@ -251,6 +252,10 @@ class _LeadershipScreenState extends State<LeadershipScreen> {
           for (final a in o.leaders)
             _Row(
               title: a.name,
+              onTap: a.personId == null
+                  ? null
+                  : () => context.pushNamed(DirectoryPersonScreen.routeName,
+                      queryParameters: {'id': a.personId!}),
               subtitle: [
                 tr(context, a.title, a.titleSw ?? a.title),
                 if (a.external) tr(context, 'No account', 'Hana akaunti'),

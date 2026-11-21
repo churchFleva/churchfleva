@@ -157,7 +157,14 @@ class _HomeRouteState extends State<HomeRoute> {
             onNavigateHome: () async {},
             onNavigateCommunity: () => comingSoon('Community'),
             onNavigateChat: () async {},
-            onNavigateProfile: () => comingSoon('Profile'),
+            onNavigateProfile: () async {
+              // Your own profile; until you have one, the profile form.
+              final me = state?.personId;
+              me == null
+                  ? await context.pushNamed(CompleteProfileRoute.routeName)
+                  : await context.pushNamed(DirectoryPersonScreen.routeName,
+                      queryParameters: {'id': me});
+            },
             onNavigateNotificationSettings: () async {},
             onNavigatePrivacyPolicy: () async {},
             onNavigateSupport: () async {},

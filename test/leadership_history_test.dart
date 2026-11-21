@@ -87,7 +87,8 @@ void main() {
 
   testWidgets("a person's past roles", (t) async {
     await show(t, '${DirectoryPersonScreen.routePath}?id=p-grace');
+    await tap(t, find.text('Leadership'));
     await t.scrollUntilVisible(find.text('Past roles'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.textContaining('Deacon · KLPT Bethelehemu Boko'), findsOneWidget);
+    expect(find.text('Deacon · KLPT Bethelehemu Boko'), findsOneWidget);
   });
 }

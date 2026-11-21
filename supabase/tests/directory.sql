@@ -105,7 +105,7 @@ begin
     raise exception '4: grace %', j;
   end if;
   j := public.directory_person(PETER);
-  if j ? 'phone' or j ? 'birthday' or j ? 'area' or (j ->> 'hidden')::int <> 3 then
+  if j ? 'phone' or j ? 'birthday' or j ? 'area' or (j ->> 'hidden')::int < 3 then  -- more with sample_live_profiles.sql
     raise exception '4: peter %', j;
   end if;
   j := public.directory_person(HALIMA);
@@ -187,7 +187,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   j := public.directory_person(GRACE);
-  if j ? 'phone' or j ? 'birthday' or j ? 'family' or (j ->> 'hidden')::int <> 3 then
+  if j ? 'phone' or j ? 'birthday' or j ? 'family' or (j ->> 'hidden')::int < 3 then  -- more with sample_live_profiles.sql
     raise exception '11: %', j;
   end if;
   n := n + 1;

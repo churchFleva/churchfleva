@@ -298,6 +298,49 @@ class DirectoryMember {
       );
 }
 
+/// A role someone holds now: a title at a level, or an office in a team.
+@immutable
+class ProfileRole {
+  const ProfileRole({
+    required this.title,
+    this.titleSw,
+    required this.where,
+    this.unitId,
+    this.level = '',
+    this.levelType = '',
+    this.teamKind,
+    this.teamId,
+  });
+
+  final String title;
+  final String? titleSw;
+
+  /// The church, level or team.
+  final String where;
+  final String? unitId;
+
+  /// The level's name (National, Province, Church) or "Team".
+  final String level;
+
+  /// headquarters, regional, local_church, fellowship, or team.
+  final String levelType;
+  final String? teamKind;
+  final String? teamId;
+
+  bool get isTeam => teamId != null;
+
+  factory ProfileRole.fromJson(Map<String, dynamic> j) => ProfileRole(
+        title: j['title'] as String? ?? '',
+        titleSw: j['title_sw'] as String?,
+        where: j['where'] as String? ?? '',
+        unitId: j['unit_id'] as String?,
+        level: j['level'] as String? ?? '',
+        levelType: j['level_type'] as String? ?? '',
+        teamKind: j['team_kind'] as String?,
+        teamId: j['team_id'] as String?,
+      );
+}
+
 /// A person's profile with only what the viewer may see
 /// (`directory_person`). A detail they may not see is simply absent, and
 /// counted in [hidden].
@@ -324,7 +367,48 @@ class DirectoryPerson {
     this.family,
     this.hidden = 0,
     this.pastRoles = const [],
+    this.username,
+    this.gender,
+    this.memberSince,
+    this.verifiedMember = false,
+    this.maritalStatus,
+    this.anniversary,
+    this.work = const [],
+    this.education = const [],
+    this.gifts = const [],
+    this.skills = const [],
+    this.hobbies = const [],
+    this.roles = const [],
+    this.teamsCount = 0,
   });
+
+  final String? username;
+
+  /// male or female.
+  final String? gender;
+  final DateTime? memberSince;
+  final bool verifiedMember;
+
+  /// (code, English, Swahili).
+  final (String, String, String)? maritalStatus;
+
+  /// Day and month, such as "17 August".
+  final String? anniversary;
+
+  /// (occupation, employer, status, current).
+  final List<(String, String, String, bool)> work;
+
+  /// (level, institution, field, year, current).
+  final List<(String, String, String, int?, bool)> education;
+  final List<String> gifts;
+
+  /// Skills and talents.
+  final List<String> skills;
+  final List<String> hobbies;
+
+  /// Roles now, broadest level first, then teams.
+  final List<ProfileRole> roles;
+  final int teamsCount;
 
   final String id;
   final String name;
@@ -398,6 +482,33 @@ class DirectoryPerson {
             ]
           : null,
       hidden: (j['hidden'] as num?)?.toInt() ?? 0,
+      username: j['username'] as String?,
+      gender: j['gender'] as String?,
+      memberSince: DateTime.tryParse(j['member_since'] as String? ?? ''),
+      verifiedMember: j['verified_member'] == true,
+      maritalStatus: j['marital_status'] is Map
+          ? (
+              (j['marital_status'] as Map)['code'] as String? ?? '',
+              (j['marital_status'] as Map)['label'] as String? ?? '',
+              (j['marital_status'] as Map)['label_sw'] as String? ?? '',
+            )
+          : null,
+      anniversary: j['anniversary'] as String?,
+      work: [
+        for (final w in _maps(j['work']))
+          (w['occupation'] as String? ?? '', w['employer'] as String? ?? '', w['status'] as String? ?? '',
+              w['current'] == true)
+      ],
+      education: [
+        for (final e in _maps(j['education']))
+          (e['level'] as String? ?? '', e['institution'] as String? ?? '', e['field'] as String? ?? '',
+              (e['year'] as num?)?.toInt(), e['current'] == true)
+      ],
+      gifts: _strings(j['gifts']),
+      skills: _strings(j['skills']),
+      hobbies: _strings(j['hobbies']),
+      roles: [for (final r in _maps(j['roles'])) ProfileRole.fromJson(r)],
+      teamsCount: (j['teams_count'] as num?)?.toInt() ?? 0,
       pastRoles: [
         for (final r in _maps(j['past_roles']))
           (
@@ -618,6 +729,21 @@ class SampleDirectoryRepository implements DirectoryRepository {
       churchName: 'KLPT Bethelehemu Boko',
       titles: [('Elder', _bokoUnit, 'KLPT Bethelehemu Boko')],
       pastRoles: [('Deacon', 'KLPT Bethelehemu Boko', null, null)],
+      bio: 'Mother of three, elder at Boko, and a nurse at Mwananyamala hospital.',
+      verifiedMember: true,
+      maritalStatus: ('widowed', 'Widowed', 'Mjane'),
+      work: [('Nurse', 'Mwananyamala Hospital', 'Employed', true)],
+      education: [('Diploma', 'Muhimbili College of Health', 'Nursing', 2012, false)],
+      gifts: ['Healing', 'Mercy'],
+      skills: ['Counselling', 'First aid'],
+      hobbies: ['Gardening'],
+      roles: [
+        ProfileRole(title: 'Elder', where: 'KLPT Bethelehemu Boko', unitId: _bokoUnit, level: 'Church',
+            levelType: 'local_church'),
+        ProfileRole(title: 'Member', where: 'Evangelism', level: 'Team', levelType: 'team',
+            teamKind: 'department', teamId: 'd-evangelism'),
+      ],
+      teamsCount: 2,
       belongsTo: ['Evangelism', 'Morning Star'],
       phone: '+255754000201',
       whatsapp: '+255754000201',
@@ -642,6 +768,15 @@ class SampleDirectoryRepository implements DirectoryRepository {
       name: 'Gideon Mwakalinga',
       churchName: 'KLPT Kinondoni',
       titles: [('Presiding Bishop', 'u-national', 'KLPT Tanzania')],
+      bio: 'Presiding Bishop of KLPT since 2015.',
+      maritalStatus: ('married', 'Married', 'Ameoa / Ameolewa'),
+      work: [('Presiding Bishop', 'KLPT', 'Employed', true)],
+      education: [('Masters', 'Tumaini University', 'Theology', 2004, false)],
+      gifts: ['Leadership', 'Teaching', 'Wisdom'],
+      roles: [
+        ProfileRole(title: 'Presiding Bishop', where: 'KLPT Tanzania', unitId: 'u-national', level: 'National',
+            levelType: 'headquarters'),
+      ],
       phone: '+255754000301',
       whatsapp: '+255754000301',
       email: 'presiding.bishop@example.com',

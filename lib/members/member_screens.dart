@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '/app/router.dart';
+import '/directory/directory_screens.dart';
 import '/onboarding/l10n.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
@@ -371,6 +372,15 @@ class _MemberScreenState extends State<MemberScreen> {
               child: Center(child: CircularProgressIndicator()))
         else ...[
           if (busy) const LinearProgressIndicator(),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => context.pushNamed(DirectoryPersonScreen.routeName,
+                  queryParameters: {'id': m.personId}),
+              icon: const Icon(Icons.account_circle_outlined, size: 18),
+              label: Text(tr(context, 'View profile', 'Ona wasifu')),
+            ),
+          ),
           if (m.isSuspended)
             InfoBanner(text: tr(context, 'Suspended.', 'Amesimamishwa.')),
           if (!m.isActive)
