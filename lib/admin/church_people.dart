@@ -118,6 +118,67 @@ class ChurchMember {
       );
 }
 
+/// A member another church is moving here (docs/membership.md, "Member
+/// transfer"). Accepting makes them a verified member here at once.
+@immutable
+class TransferIn {
+  const TransferIn({
+    required this.id,
+    required this.personId,
+    required this.name,
+    required this.from,
+    this.reason = '',
+    this.phone = '',
+    this.previous = 0,
+  });
+
+  final String id;
+  final String personId;
+  final String name;
+  final String from;
+  final String reason;
+  final String phone;
+
+  /// Transfers they have had before.
+  final int previous;
+
+  factory TransferIn.fromJson(Map<String, dynamic> j) => TransferIn(
+        id: j['id'] as String,
+        personId: j['person_id'] as String,
+        name: j['name'] as String? ?? '',
+        from: j['from'] as String? ?? '',
+        reason: j['reason'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+        previous: (j['previous'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// A member this church is moving to another one, waiting for them.
+@immutable
+class TransferOut {
+  const TransferOut({
+    required this.id,
+    required this.personId,
+    required this.name,
+    required this.to,
+    this.reason = '',
+  });
+
+  final String id;
+  final String personId;
+  final String name;
+  final String to;
+  final String reason;
+
+  factory TransferOut.fromJson(Map<String, dynamic> j) => TransferOut(
+        id: j['id'] as String,
+        personId: j['person_id'] as String,
+        name: j['name'] as String? ?? '',
+        to: j['to'] as String? ?? '',
+        reason: j['reason'] as String? ?? '',
+      );
+}
+
 /// Everything the People screen shows (`church_people`).
 @immutable
 class ChurchPeople {
@@ -126,6 +187,9 @@ class ChurchPeople {
     this.claims = const [],
     this.members = const [],
     this.canRemoveLast = false,
+    this.suspended = const [],
+    this.transfersIn = const [],
+    this.transfersOut = const [],
   });
 
   final List<JoinRequest> joining;
@@ -137,8 +201,31 @@ class ChurchPeople {
   /// An organisation admin may remove the church's last admin.
   final bool canRemoveLast;
 
-  /// Requests waiting for a decision.
-  int get waiting => joining.length + claims.length;
+  /// Suspended members: (person id, name, reason).
+  final List<(String, String, String)> suspended;
+  final List<TransferIn> transfersIn;
+  final List<TransferOut> transfersOut;
+
+  /// Requests waiting for a decision here.
+  int get waiting => joining.length + claims.length + transfersIn.length;
+
+  ChurchPeople copyWith({
+    List<JoinRequest>? joining,
+    List<RecordClaim>? claims,
+    List<ChurchMember>? members,
+    List<(String, String, String)>? suspended,
+    List<TransferIn>? transfersIn,
+    List<TransferOut>? transfersOut,
+  }) =>
+      ChurchPeople(
+        joining: joining ?? this.joining,
+        claims: claims ?? this.claims,
+        members: members ?? this.members,
+        canRemoveLast: canRemoveLast,
+        suspended: suspended ?? this.suspended,
+        transfersIn: transfersIn ?? this.transfersIn,
+        transfersOut: transfersOut ?? this.transfersOut,
+      );
 
   factory ChurchPeople.fromJson(Map<String, dynamic> j) {
     List<Map<String, dynamic>> list(String key) => [
@@ -150,6 +237,12 @@ class ChurchPeople {
       claims: [for (final x in list('claims')) RecordClaim.fromJson(x)],
       members: [for (final x in list('members')) ChurchMember.fromJson(x)],
       canRemoveLast: j['can_remove_last'] == true,
+      suspended: [
+        for (final x in list('suspended'))
+          (x['person_id'] as String, x['name'] as String? ?? '', x['reason'] as String? ?? '')
+      ],
+      transfersIn: [for (final x in list('transfers_in')) TransferIn.fromJson(x)],
+      transfersOut: [for (final x in list('transfers_out')) TransferOut.fromJson(x)],
     );
   }
 }

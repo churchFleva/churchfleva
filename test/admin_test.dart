@@ -86,8 +86,9 @@ void main() {
     expect(find.text('What your church uses'), findsOneWidget);
     expect(find.text('Churches to verify'), findsOneWidget);
     expect(find.text('People'), findsOneWidget);
-    // Two churches to verify; one person to join and one claim.
-    expect(find.text('2 waiting'), findsNWidgets(2));
+    // Two churches to verify; one to join, one claim and one transfer.
+    expect(find.text('2 waiting'), findsOneWidget);
+    expect(find.text('3 waiting'), findsOneWidget);
     expect(find.text('Settings for all KLPT churches'), findsOneWidget);
     expect(find.text('Leadership'), findsOneWidget);
     expect(find.text('KLPT leadership'), findsOneWidget);
@@ -199,12 +200,20 @@ void main() {
     await tap(t, find.text("It's them"));
     expect(find.text('Grace Mollel now signs in as Grace Anna Mollel.'),
         findsOneWidget);
+
+    // A member moving here from another KLPT church.
+    expect(find.text('From KLPT Kinondoni'), findsOneWidget);
+    await tap(t, find.text('Accept'));
+    expect(find.text('Esther Wambura Njau is now a member here.'), findsOneWidget);
     expect(find.text('Nobody is waiting.'), findsOneWidget);
   });
 
   testWidgets('declining a request asks for a reason', (t) async {
     await show(t, ChurchPeopleScreen.routePath);
-    await tap(t, find.text('Decline').first);
+    // The Decline button on Juma's card (Esther, moving here, is above it).
+    final jumaCard = find.ancestor(
+        of: find.text('With: Neema Mrema'), matching: find.byType(Column)).first;
+    await tap(t, find.descendant(of: jumaCard, matching: find.text('Decline')));
     expect(find.text('Decline Juma Mrema?'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'Please come and see the pastor');
     await tap(t, find.widgetWithText(FilledButton, 'Decline'));

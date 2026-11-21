@@ -134,3 +134,29 @@ CREATE TABLE member_transfer_requests (
 SDLC v3 enforces "same domain" with a `CHECK` that contains a subquery. Postgres
 does not allow subqueries in `CHECK` constraints, so enforce it with a trigger
 or inside the RPC that creates the request.
+
+## In the app
+
+Admin → **People** is where a church's admins manage members
+(`supabase/migrations/20261129090000_members_management.sql`; checks in
+`supabase/tests/members.sql`).
+
+| Task | Where | Notes |
+| --- | --- | --- |
+| Register someone without a smartphone | People → **Add a member without the app** | Names, gender, date of birth, phone, email, area, member number. They are a verified member at once (`add_church_member`). Someone with the same names, or the same phone, already here is flagged first ("Add anyway"). If they later sign up, "Is this you?" links them to this record. |
+| Register a child | A parent's page → **Add a child** | Adds the child to the parent's family (made, with the parent as head, if they have none). A family's head and spouse become the child's guardians, so they can answer the child's "Is this you?" claim. |
+| Approve, decline, verify again | People → Waiting to join | Join requests and "Is this you?" claims (`decide_membership`, `decide_link`). |
+| Unverify | A member's page → **Unverify** | Back to Waiting to join until approved again. |
+| Edit details | A member's page → edit | Records the church keeps: every detail. Someone who uses the app owns their profile: only the member number. |
+| Departments, groups, cells | A member's page → Teams | Tap to add or take out; one cell at a time; a team's leader stays in it. A team's leader can do this for their own team. |
+| Families | A member's page → Family | Join an existing family or a new one as head, spouse, child, parent or other; one family per church. |
+| Suspend, reinstate | A member's page | A reason is required. Suspended members are listed at the end of People, and can't use members-only features. |
+| Has left | A member's page | Ends their leadership, teams and cell at the church; their history stays. |
+| Transfer | A member's page → **Transfer** → church → reason (10+ characters) | The other church sees it under **Moving here** and accepts or declines with a reason. Accepting makes them verified there at once and ends their roles here. Cancel from **Moving away** before it is accepted. Escalation after 48 hours is not built yet. |
+
+Not yourself, and not another admin (remove their admin role first),
+unless you are the organisation's admin. Every change is in the audit log.
+
+Members choose who sees each of their details on **Who sees my details**
+(their own Directory profile): Everyone, My church, Church leaders, Senior
+Pastor only, or Only me (`my_privacy`, `set_my_privacy`).
