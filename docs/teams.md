@@ -49,6 +49,9 @@ members, accept requests and name officers; a team's leader names its
 other officers but not a new leader. The unit's admins (and its creator)
 close it; its history stays.
 
+Every change to a team's leader or officers is kept; see
+[leadership.md](leadership.md#history).
+
 ## Screens
 
 | Screen | Route | Does |

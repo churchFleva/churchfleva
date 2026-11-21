@@ -5,7 +5,8 @@ import '/onboarding/onboarding_repository.dart';
 import '/onboarding/supabase_onboarding_repository.dart';
 
 List<Map<String, dynamic>> _maps(Object? v) => [
-      for (final x in (v as List?) ?? const []) (x as Map).cast<String, dynamic>()
+      for (final x in (v as List?) ?? const [])
+        (x as Map).cast<String, dynamic>()
     ];
 
 /// A title's place in the platform's fixed categories (docs/leadership.md).
@@ -171,10 +172,16 @@ class TeamOfficers {
       kind: j['kind'] as String,
       id: j['id'] as String,
       name: j['name'] as String? ?? '',
-      leader: l is Map ? (l['person_id'] as String, l['name'] as String? ?? '') : null,
+      leader: l is Map
+          ? (l['person_id'] as String, l['name'] as String? ?? '')
+          : null,
       officers: [
         for (final o in _maps(j['officers']))
-          (o['person_id'] as String, o['name'] as String? ?? '', o['role'] as String? ?? '')
+          (
+            o['person_id'] as String,
+            o['name'] as String? ?? '',
+            o['role'] as String? ?? ''
+          )
       ],
     );
   }
@@ -229,7 +236,9 @@ class LeadershipOverview {
       organisation: u['organisation'] as String? ?? '',
       churchId: u['church_id'] as String?,
       canManageTitles: j['can_manage_titles'] == true,
-      leaders: [for (final l in _maps(j['leaders'])) LeaderAssignment.fromJson(l)],
+      leaders: [
+        for (final l in _maps(j['leaders'])) LeaderAssignment.fromJson(l)
+      ],
       titles: [for (final t in _maps(j['titles'])) LeadershipTitle.fromJson(t)],
       history: [
         for (final h in _maps(j['history']))
@@ -243,7 +252,12 @@ class LeadershipOverview {
       teams: [for (final t in _maps(j['teams'])) TeamOfficers.fromJson(t)],
       children: [
         for (final c in _maps(j['children']))
-          (c['id'] as String, c['name'] as String? ?? '', c['level'] as String? ?? '', c['is_church'] == true)
+          (
+            c['id'] as String,
+            c['name'] as String? ?? '',
+            c['level'] as String? ?? '',
+            c['is_church'] == true
+          )
       ],
     );
   }
@@ -281,7 +295,8 @@ class ExternalOfficer {
   final String phone;
   final String email;
 
-  Map<String, dynamic> toJson() => {'name': name, 'phone': phone, 'email': email};
+  Map<String, dynamic> toJson() =>
+      {'name': name, 'phone': phone, 'email': email};
 }
 
 /// What assigning did: assigned (possibly replacing someone), or the title
@@ -306,7 +321,9 @@ class TitleList {
 
   factory TitleList.fromJson(Map<String, dynamic> j) => TitleList(
         canEditShared: j['can_edit_shared'] == true,
-        titles: [for (final t in _maps(j['titles'])) LeadershipTitle.fromJson(t)],
+        titles: [
+          for (final t in _maps(j['titles'])) LeadershipTitle.fromJson(t)
+        ],
       );
 }
 
@@ -330,11 +347,69 @@ class TitleDraft {
   final bool singular;
 }
 
+/// One person's term in a title or team role.
+@immutable
+class HistoryTerm {
+  const HistoryTerm({
+    this.personId,
+    required this.name,
+    this.since,
+    this.until,
+    this.current = false,
+    this.note = '',
+  });
+
+  final String? personId;
+  final String name;
+  final DateTime? since;
+  final DateTime? until;
+  final bool current;
+
+  /// Left when the term ended; managers only.
+  final String note;
+
+  factory HistoryTerm.fromJson(Map<String, dynamic> j) => HistoryTerm(
+        personId: j['person_id'] as String?,
+        name: j['name'] as String? ?? '',
+        since: DateTime.tryParse(j['since'] as String? ?? ''),
+        until: DateTime.tryParse(j['until'] as String? ?? ''),
+        current: j['current'] == true,
+        note: j['note'] as String? ?? '',
+      );
+}
+
+/// Who held each title (a church or level) or role (a team), current
+/// holders first (docs/leadership.md, "History").
+@immutable
+class LeadershipHistory {
+  const LeadershipHistory({required this.name, this.groups = const []});
+
+  final String name;
+
+  /// (title, Swahili title, terms). For a team the title is its role code:
+  /// leader, vice, secretary, treasurer.
+  final List<(String, String, List<HistoryTerm>)> groups;
+
+  factory LeadershipHistory.fromJson(Map<String, dynamic> j) =>
+      LeadershipHistory(
+        name: j['name'] as String? ?? '',
+        groups: [
+          for (final g in _maps(j['groups']))
+            (
+              g['title'] as String? ?? '',
+              g['title_sw'] as String? ?? g['title'] as String? ?? '',
+              [for (final h in _maps(g['holders'])) HistoryTerm.fromJson(h)],
+            )
+        ],
+      );
+}
+
 /// Leadership management (docs/leadership.md).
 abstract class LeadershipRepository {
-  static LeadershipRepository get instance => OnboardingRepository.instance.isSample
-      ? SampleLeadershipRepository.shared
-      : SupabaseLeadershipRepository();
+  static LeadershipRepository get instance =>
+      OnboardingRepository.instance.isSample
+          ? SampleLeadershipRepository.shared
+          : SupabaseLeadershipRepository();
 
   /// The unit to start at: an organisation's top ([domainId]), else the
   /// caller's church.
@@ -359,6 +434,11 @@ abstract class LeadershipRepository {
   /// [role]: leader, vice, secretary, treasurer, or none.
   Future<void> setTeamOfficer(
       String kind, String teamId, String personId, String role);
+
+  /// A church's or level's history ([unitId]), or a team's ([teamKind] and
+  /// [teamId]).
+  Future<LeadershipHistory> history(
+      {String? unitId, String? teamKind, String? teamId});
 }
 
 class SupabaseLeadershipRepository implements LeadershipRepository {
@@ -387,7 +467,9 @@ class SupabaseLeadershipRepository implements LeadershipRepository {
 
   @override
   Future<AssignResult> assign(String unitId, String titleId,
-      {String? personId, ExternalOfficer? external, bool replace = false}) async {
+      {String? personId,
+      ExternalOfficer? external,
+      bool replace = false}) async {
     try {
       final r = _map(await _db.rpc('assign_leader', {
         'p_unit': unitId,
@@ -401,7 +483,9 @@ class SupabaseLeadershipRepository implements LeadershipRepository {
       if (e.code == 'title_taken') {
         final cause = e.cause;
         return AssignResult(
-            takenBy: cause is PostgrestException ? (cause.details as String? ?? '') : '');
+            takenBy: cause is PostgrestException
+                ? (cause.details as String? ?? '')
+                : '');
       }
       rethrow;
     }
@@ -451,6 +535,14 @@ class SupabaseLeadershipRepository implements LeadershipRepository {
         'p_person': personId,
         'p_role': role,
       });
+
+  @override
+  Future<LeadershipHistory> history(
+          {String? unitId, String? teamKind, String? teamId}) async =>
+      LeadershipHistory.fromJson(_map(unitId != null
+          ? await _db.rpc('unit_leadership_history', {'p_unit': unitId})
+          : await _db.rpc('team_leadership_history',
+              {'p_kind': teamKind, 'p_team': teamId})));
 }
 
 /// Sample data for the design preview: the viewer runs KLPT Bethelehemu
@@ -466,32 +558,72 @@ class SampleLeadershipRepository implements LeadershipRepository {
   int _next = 0;
 
   static const _church = [
-    LeadershipTitle(id: 't-sp', title: 'Senior Pastor', titleSw: 'Mchungaji Kiongozi',
-        category: 'pastoral_position', categoryLabel: 'Pastoral — positions', singular: true),
-    LeadershipTitle(id: 't-ap', title: 'Assistant Pastor', titleSw: 'Mchungaji Msaidizi',
-        category: 'pastoral_position', categoryLabel: 'Pastoral — positions'),
-    LeadershipTitle(id: 't-el', title: 'Elder', titleSw: 'Mzee wa Kanisa',
-        category: 'elder', categoryLabel: 'Elders'),
-    LeadershipTitle(id: 't-de', title: 'Deacon', titleSw: 'Shemasi',
-        category: 'deacon', categoryLabel: 'Deacons'),
-    LeadershipTitle(id: 't-cs', title: 'Church Secretary', titleSw: 'Katibu wa Kanisa',
-        category: 'administrative', categoryLabel: 'Administrative officers',
-        singular: true, origins: TitleOrigins.domainOrExternal),
+    LeadershipTitle(
+        id: 't-sp',
+        title: 'Senior Pastor',
+        titleSw: 'Mchungaji Kiongozi',
+        category: 'pastoral_position',
+        categoryLabel: 'Pastoral — positions',
+        singular: true),
+    LeadershipTitle(
+        id: 't-ap',
+        title: 'Assistant Pastor',
+        titleSw: 'Mchungaji Msaidizi',
+        category: 'pastoral_position',
+        categoryLabel: 'Pastoral — positions'),
+    LeadershipTitle(
+        id: 't-el',
+        title: 'Elder',
+        titleSw: 'Mzee wa Kanisa',
+        category: 'elder',
+        categoryLabel: 'Elders'),
+    LeadershipTitle(
+        id: 't-de',
+        title: 'Deacon',
+        titleSw: 'Shemasi',
+        category: 'deacon',
+        categoryLabel: 'Deacons'),
+    LeadershipTitle(
+        id: 't-cs',
+        title: 'Church Secretary',
+        titleSw: 'Katibu wa Kanisa',
+        category: 'administrative',
+        categoryLabel: 'Administrative officers',
+        singular: true,
+        origins: TitleOrigins.domainOrExternal),
   ];
 
   static const _level = [
-    LeadershipTitle(id: 't-bp', title: 'Bishop', titleSw: 'Askofu',
-        category: 'oversight_episcopal', categoryLabel: 'Oversight / Episcopal',
-        scope: 'above_church', singular: true, origins: TitleOrigins.domain),
-    LeadershipTitle(id: 't-ps', title: 'Province Secretary', titleSw: 'Katibu wa Jimbo',
-        category: 'administrative', categoryLabel: 'Administrative officers',
-        scope: 'above_church', singular: true, origins: TitleOrigins.domainOrExternal),
+    LeadershipTitle(
+        id: 't-bp',
+        title: 'Bishop',
+        titleSw: 'Askofu',
+        category: 'oversight_episcopal',
+        categoryLabel: 'Oversight / Episcopal',
+        scope: 'above_church',
+        singular: true,
+        origins: TitleOrigins.domain),
+    LeadershipTitle(
+        id: 't-ps',
+        title: 'Province Secretary',
+        titleSw: 'Katibu wa Jimbo',
+        category: 'administrative',
+        categoryLabel: 'Administrative officers',
+        scope: 'above_church',
+        singular: true,
+        origins: TitleOrigins.domainOrExternal),
   ];
 
-  static LeaderAssignment _a(String id, String person, String name, LeadershipTitle t) =>
+  static LeaderAssignment _a(
+          String id, String person, String name, LeadershipTitle t) =>
       LeaderAssignment(
-          assignmentId: id, personId: person, name: name, titleId: t.id,
-          title: t.title, titleSw: t.titleSw, since: DateTime(2025, 10, 16));
+          assignmentId: id,
+          personId: person,
+          name: name,
+          titleId: t.id,
+          title: t.title,
+          titleSw: t.titleSw,
+          since: DateTime(2025, 10, 16));
 
   void reset() {
     _next = 0;
@@ -500,9 +632,15 @@ class SampleLeadershipRepository implements LeadershipRepository {
       ..addAll([
         for (final t in [..._level, ..._church])
           LeadershipTitle(
-              id: t.id, title: t.title, titleSw: t.titleSw, category: t.category,
-              categoryLabel: t.categoryLabel, scope: t.scope, singular: t.singular,
-              holders: 1, editable: true),
+              id: t.id,
+              title: t.title,
+              titleSw: t.titleSw,
+              category: t.category,
+              categoryLabel: t.categoryLabel,
+              scope: t.scope,
+              singular: t.singular,
+              holders: 1,
+              editable: true),
       ]);
     _units
       ..clear()
@@ -522,9 +660,20 @@ class SampleLeadershipRepository implements LeadershipRepository {
           _a('a5', 'p-agnes', 'Agnes Mushi', _church[4]),
         ],
         titles: _church,
-        history: [('Peter Massawe', 'Senior Pastor', DateTime(2019, 1, 6), DateTime(2025, 10, 15))],
+        history: [
+          (
+            'Peter Massawe',
+            'Senior Pastor',
+            DateTime(2019, 1, 6),
+            DateTime(2025, 10, 15)
+          )
+        ],
         teams: const [
-          TeamOfficers(kind: 'cell', id: 'x-bethany', name: 'Bethany', leader: ('p-neema', 'Neema Kileo')),
+          TeamOfficers(
+              kind: 'cell',
+              id: 'x-bethany',
+              name: 'Bethany',
+              leader: ('p-neema', 'Neema Kileo')),
           TeamOfficers(
               kind: 'department',
               id: 'd-worship',
@@ -602,12 +751,27 @@ class SampleLeadershipRepository implements LeadershipRepository {
   }
 
   static const _people = [
-    LeaderCandidate(personId: 'p-baraka', name: 'Baraka Minja', church: 'KLPT Bethelehemu Boko'),
-    LeaderCandidate(personId: 'p-halima', name: 'Halima Juma', church: 'KLPT Bethelehemu Boko'),
-    LeaderCandidate(personId: 'p-peter', name: 'Peter Swai', church: 'KLPT Bethelehemu Boko'),
-    LeaderCandidate(personId: 'p-ruth', name: 'Ruth Mbwambo', church: 'KLPT Bethelehemu Boko'),
     LeaderCandidate(
-        personId: 'p-daniel', name: 'Daniel Mushi', church: 'KLPT Kinondoni', sameChurch: false),
+        personId: 'p-baraka',
+        name: 'Baraka Minja',
+        church: 'KLPT Bethelehemu Boko'),
+    LeaderCandidate(
+        personId: 'p-halima',
+        name: 'Halima Juma',
+        church: 'KLPT Bethelehemu Boko'),
+    LeaderCandidate(
+        personId: 'p-peter',
+        name: 'Peter Swai',
+        church: 'KLPT Bethelehemu Boko'),
+    LeaderCandidate(
+        personId: 'p-ruth',
+        name: 'Ruth Mbwambo',
+        church: 'KLPT Bethelehemu Boko'),
+    LeaderCandidate(
+        personId: 'p-daniel',
+        name: 'Daniel Mushi',
+        church: 'KLPT Kinondoni',
+        sameChurch: false),
   ];
 
   @override
@@ -627,7 +791,9 @@ class SampleLeadershipRepository implements LeadershipRepository {
 
   @override
   Future<AssignResult> assign(String unitId, String titleId,
-      {String? personId, ExternalOfficer? external, bool replace = false}) async {
+      {String? personId,
+      ExternalOfficer? external,
+      bool replace = false}) async {
     await Future<void>.delayed(_delay);
     final u = _get(unitId);
     final t = u.titles.firstWhere((t) => t.id == titleId);
@@ -641,24 +807,23 @@ class SampleLeadershipRepository implements LeadershipRepository {
     final name = external?.name ??
         _people.firstWhere((p) => p.personId == personId).name;
     final replaced = t.singular && held.isNotEmpty ? held.first : null;
-    _units[unitId] = _with(u,
-        leaders: [
-          for (final l in u.leaders)
-            if (l != replaced) l,
-          LeaderAssignment(
-              assignmentId: 'n${_next++}',
-              personId: personId,
-              name: name,
-              external: external != null,
-              titleId: t.id,
-              title: t.title,
-              titleSw: t.titleSw,
-              since: DateTime.now()),
-        ],
-        history: [
-          if (replaced != null) (replaced.name, replaced.title, replaced.since, DateTime.now()),
-          ...u.history,
-        ]);
+    _units[unitId] = _with(u, leaders: [
+      for (final l in u.leaders)
+        if (l != replaced) l,
+      LeaderAssignment(
+          assignmentId: 'n${_next++}',
+          personId: personId,
+          name: name,
+          external: external != null,
+          titleId: t.id,
+          title: t.title,
+          titleSw: t.titleSw,
+          since: DateTime.now()),
+    ], history: [
+      if (replaced != null)
+        (replaced.name, replaced.title, replaced.since, DateTime.now()),
+      ...u.history,
+    ]);
     return AssignResult(replaced: replaced?.name);
   }
 
@@ -666,11 +831,17 @@ class SampleLeadershipRepository implements LeadershipRepository {
   Future<void> end(String assignmentId, {String? note}) async {
     await Future<void>.delayed(_delay);
     for (final e in _units.entries.toList()) {
-      final a = e.value.leaders.where((l) => l.assignmentId == assignmentId).firstOrNull;
+      final a = e.value.leaders
+          .where((l) => l.assignmentId == assignmentId)
+          .firstOrNull;
       if (a == null) continue;
-      _units[e.key] = _with(e.value,
-          leaders: [for (final l in e.value.leaders) if (l != a) l],
-          history: [(a.name, a.title, a.since, DateTime.now()), ...e.value.history]);
+      _units[e.key] = _with(e.value, leaders: [
+        for (final l in e.value.leaders)
+          if (l != a) l
+      ], history: [
+        (a.name, a.title, a.since, DateTime.now()),
+        ...e.value.history
+      ]);
     }
   }
 
@@ -678,13 +849,30 @@ class SampleLeadershipRepository implements LeadershipRepository {
   Future<List<LeadershipCategory>> categories() async {
     await Future<void>.delayed(_delay);
     return const [
-      LeadershipCategory(code: 'oversight_episcopal', label: 'Oversight / Episcopal',
-          labelSw: 'Uangalizi', scope: 'above_church'),
-      LeadershipCategory(code: 'pastoral_position', label: 'Pastoral — positions',
-          labelSw: 'Uchungaji', scope: 'local_church'),
-      LeadershipCategory(code: 'elder', label: 'Elders', labelSw: 'Wazee', scope: 'local_church'),
-      LeadershipCategory(code: 'deacon', label: 'Deacons', labelSw: 'Mashemasi', scope: 'local_church'),
-      LeadershipCategory(code: 'administrative', label: 'Administrative officers', labelSw: 'Maafisa'),
+      LeadershipCategory(
+          code: 'oversight_episcopal',
+          label: 'Oversight / Episcopal',
+          labelSw: 'Uangalizi',
+          scope: 'above_church'),
+      LeadershipCategory(
+          code: 'pastoral_position',
+          label: 'Pastoral — positions',
+          labelSw: 'Uchungaji',
+          scope: 'local_church'),
+      LeadershipCategory(
+          code: 'elder',
+          label: 'Elders',
+          labelSw: 'Wazee',
+          scope: 'local_church'),
+      LeadershipCategory(
+          code: 'deacon',
+          label: 'Deacons',
+          labelSw: 'Mashemasi',
+          scope: 'local_church'),
+      LeadershipCategory(
+          code: 'administrative',
+          label: 'Administrative officers',
+          labelSw: 'Maafisa'),
     ];
   }
 
@@ -699,7 +887,9 @@ class SampleLeadershipRepository implements LeadershipRepository {
   Future<void> saveTitle(TitleDraft d,
       {required String domainId, String? churchUnitId}) async {
     await Future<void>.delayed(_delay);
-    if (_titles.any((t) => t.id != d.id && t.title.toLowerCase() == d.title.trim().toLowerCase())) {
+    if (_titles.any((t) =>
+        t.id != d.id &&
+        t.title.toLowerCase() == d.title.trim().toLowerCase())) {
       throw const OnboardingException('title_exists');
     }
     final t = LeadershipTitle(
@@ -729,7 +919,9 @@ class SampleLeadershipRepository implements LeadershipRepository {
       String kind, String teamId, String personId, String role) async {
     await Future<void>.delayed(_delay);
     final u = _get('u-boko');
-    final name = _people.where((p) => p.personId == personId).firstOrNull?.name ?? 'Member';
+    final name =
+        _people.where((p) => p.personId == personId).firstOrNull?.name ??
+            'Member';
     _units['u-boko'] = _with(u, teams: [
       for (final t in u.teams)
         if (t.id != teamId)
@@ -741,13 +933,73 @@ class SampleLeadershipRepository implements LeadershipRepository {
             name: t.name,
             leader: role == 'leader'
                 ? (personId, name)
-                : (role == 'none' && t.leader?.$1 == personId ? null : t.leader),
+                : (role == 'none' && t.leader?.$1 == personId
+                    ? null
+                    : t.leader),
             officers: [
               for (final o in t.officers)
                 if (o.$1 != personId) o,
               if (role != 'leader' && role != 'none') (personId, name, role),
             ],
           ),
+    ]);
+  }
+
+  @override
+  Future<LeadershipHistory> history(
+      {String? unitId, String? teamKind, String? teamId}) async {
+    await Future<void>.delayed(_delay);
+    if (unitId != null) {
+      final u = _get(unitId);
+      return LeadershipHistory(name: u.unitName, groups: [
+        for (final t in u.titles)
+          if (u.leaders.any((l) => l.titleId == t.id) ||
+              u.history.any((h) => h.$2 == t.title))
+            (
+              t.title,
+              t.titleSw ?? t.title,
+              [
+                for (final l in u.leaders.where((l) => l.titleId == t.id))
+                  HistoryTerm(
+                      personId: l.personId,
+                      name: l.name,
+                      since: l.since,
+                      current: true),
+                for (final h in u.history.where((h) => h.$2 == t.title))
+                  HistoryTerm(
+                      name: h.$1, since: h.$3, until: h.$4, note: 'Retired'),
+              ]
+            ),
+      ]);
+    }
+    return LeadershipHistory(name: 'Worship & Music', groups: [
+      (
+        'leader',
+        'leader',
+        [
+          HistoryTerm(
+              personId: 'p-daudi',
+              name: 'Daudi Swai',
+              since: DateTime(2024, 1, 7),
+              current: true),
+          HistoryTerm(
+              personId: 'p-joseph',
+              name: 'Joseph Mollel',
+              since: DateTime(2020, 2, 2),
+              until: DateTime(2024, 1, 6)),
+        ]
+      ),
+      (
+        'secretary',
+        'secretary',
+        [
+          HistoryTerm(
+              personId: 'p-neema',
+              name: 'Neema Kileo',
+              since: DateTime(2024, 1, 7),
+              current: true),
+        ]
+      ),
     ]);
   }
 }

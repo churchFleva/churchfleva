@@ -8,6 +8,7 @@ import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_routes.dart';
 import '/onboarding/onboarding_session.dart';
+import '/leadership/leadership_history_screen.dart';
 import '/leadership/leadership_screens.dart';
 import '/members/member_screens.dart';
 import '/teams/team_screens.dart';
@@ -394,6 +395,15 @@ class _DirectoryPersonScreenState extends State<DirectoryPersonScreen> {
               ],
             ),
           ],
+          if (p.pastRoles.isNotEmpty) ...[
+            _Section(tr(context, 'Past roles', 'Majukumu ya awali')),
+            for (final (title, where, since, until) in p.pastRoles)
+              _Bullet([
+                '$title · $where',
+                if (since != null || until != null)
+                  '${since?.year ?? '…'}–${until?.year ?? '…'}',
+              ].join('  ')),
+          ],
           if (p.leads.isNotEmpty) ...[
             _Section(tr(context, 'Leads', 'Anaongoza')),
             for (final x in p.leads) _Bullet(x),
@@ -535,6 +545,13 @@ class _UnitBody extends StatelessWidget {
           _Section(tr(context, 'Cells', 'Seli')),
           for (final t in u.cells) _TeamCard(team: t, kind: TeamKind.cell, cell: true),
         ],
+        _NavRow(
+          icon: Icons.history_rounded,
+          title: tr(context, 'Leadership history', 'Historia ya uongozi'),
+          subtitle: tr(context, 'Who led here, and when', 'Waliongoza hapa, na lini'),
+          onTap: () => context.pushNamed(LeadershipHistoryScreen.routeName,
+              queryParameters: {'unit': u.id}),
+        ),
         _NavRow(
           icon: Icons.diversity_3_outlined,
           title: tr(context, 'Teams', 'Timu'),

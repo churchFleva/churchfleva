@@ -323,6 +323,7 @@ class DirectoryPerson {
     this.socials = const {},
     this.family,
     this.hidden = 0,
+    this.pastRoles = const [],
   });
 
   final String id;
@@ -360,6 +361,9 @@ class DirectoryPerson {
   /// How many of their details the viewer may not see.
   final int hidden;
 
+  /// Titles and team roles they held before: (title, where, since, until).
+  final List<(String, String, DateTime?, DateTime?)> pastRoles;
+
   factory DirectoryPerson.fromJson(Map<String, dynamic> j) {
     final church = j['church'];
     final socials = j['socials'];
@@ -394,6 +398,15 @@ class DirectoryPerson {
             ]
           : null,
       hidden: (j['hidden'] as num?)?.toInt() ?? 0,
+      pastRoles: [
+        for (final r in _maps(j['past_roles']))
+          (
+            r['title'] as String? ?? '',
+            r['unit'] as String? ?? '',
+            DateTime.tryParse(r['since'] as String? ?? ''),
+            DateTime.tryParse(r['until'] as String? ?? ''),
+          )
+      ],
     );
   }
 }
@@ -604,6 +617,7 @@ class SampleDirectoryRepository implements DirectoryRepository {
       churchUnitId: _bokoUnit,
       churchName: 'KLPT Bethelehemu Boko',
       titles: [('Elder', _bokoUnit, 'KLPT Bethelehemu Boko')],
+      pastRoles: [('Deacon', 'KLPT Bethelehemu Boko', null, null)],
       belongsTo: ['Evangelism', 'Morning Star'],
       phone: '+255754000201',
       whatsapp: '+255754000201',

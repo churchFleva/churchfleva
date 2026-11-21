@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '/admin/admin_screens.dart';
 import '/admin/church_people_screen.dart';
 import '/directory/directory_screens.dart';
+import '/leadership/leadership_history_screen.dart';
 import '/leadership/leadership_screens.dart';
 import '/members/member_screens.dart';
 import '/teams/team_screens.dart';
@@ -119,6 +120,8 @@ GoRouter createRouter(AppStateNotifier appState) {
       // Leadership: see docs/leadership.md.
       route(LeadershipScreen.routeName, LeadershipScreen.routePath,
           () => const LeadershipScreen()),
+      route(LeadershipHistoryScreen.routeName, LeadershipHistoryScreen.routePath,
+          () => const LeadershipHistoryScreen()),
       route(LeadershipTitlesScreen.routeName, LeadershipTitlesScreen.routePath,
           () => const LeadershipTitlesScreen()),
       route(OrganisationAdminsScreen.routeName,

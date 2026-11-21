@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '/app/router.dart';
 import '/directory/directory_repository.dart';
+import '/leadership/leadership_history_screen.dart';
 import '/leadership/leadership_repository.dart';
 import '/onboarding/l10n.dart';
 import '/onboarding/onboarding_flow.dart';
@@ -545,6 +546,15 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
               ),
           ],
           _Section(tr(context, 'Leaders', 'Viongozi')),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => context.pushNamed(LeadershipHistoryScreen.routeName,
+                  queryParameters: {'kind': t.kind.name, 'team': t.id}),
+              icon: const Icon(Icons.history_rounded, size: 18),
+              label: Text(tr(context, 'Leadership history', 'Historia ya uongozi')),
+            ),
+          ),
           if (t.leader == null && t.officers.isEmpty)
             Text(tr(context, 'No leader yet.', 'Bado hakuna kiongozi.'),
                 style: TextStyle(color: c.muted)),
