@@ -54,6 +54,15 @@ their own church.
 | `directory_unit(p_unit)` | One node: path, leaders, children with church counts and Senior Pastors, or a church's page, departments, groups and cells |
 | `directory_members(p_church, p_search)` | A church's verified members with their titles there |
 | `directory_person(p_person)` | A profile with only the visible details, and `hidden`, the number left out |
+| `directory_leaders(p_unit, p_category)` | Current leaders of one kind (`pastoral_position`, `elder`, `deacon`, `oversight_episcopal`, `administrative`) at a unit and everywhere below it, with where they serve. Unverified churches are left out. |
+
+`directory_unit` also returns the unit's `latitude` and `longitude`, and
+each child's, from `org_units` (`20261208090000_directory_more.sql`).
+
+### Distance and lists by kind
+
+- A list of churches has **Nearest first**: the phone's position (asked for only then) sorts the churches by straight-line distance and shows "2.4 km away". Churches without a place on the map come last. Location off or refused: the app says so and keeps the order.
+- Pages above a church have **Everyone across …** chips (Bishops, Pastors, Elders, Deacons, Officers). Each opens `/directory/leaders?unit=…&kind=…`: the leaders grouped by where they serve, with a search by name or place and chips to switch kind.
 
 Leaders come from `leadership_assignments` and `leadership_titles`
 ([leadership.md](leadership.md)), plus department, group and cell leaders.
@@ -62,11 +71,12 @@ page the viewer may manage (`can_manage_leaders`).
 Helpers: `fn_may_see`, `fn_is_church_member`, `fn_is_church_leader`,
 `fn_is_senior_pastor`, `fn_is_leader`, `fn_unit_leaders`.
 
-Server checks: `supabase/tests/directory.sql` (a member, the church admin, a
+Server checks: `supabase/tests/directory_more.sql` (coordinates and lists by
+kind) and `supabase/tests/directory.sql` (a member, the church admin, a
 member of another church, someone with no church, and someone not signed in).
 
 ## Not yet
 
 - Photos: the app shows initials until people add a photo.
-- Distance to a church, and the directories by category from [leadership.md](leadership.md) ("all pastors in the province").
+- A map view, and road distance or directions inside the app.
 - Follow and Message on a profile wait for Community and Chat.

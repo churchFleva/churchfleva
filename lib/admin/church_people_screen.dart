@@ -221,6 +221,14 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
                           style: TextStyle(
                               color: OnbColors.of(context).text, fontSize: 14)),
                     ),
+                  if (t.overdue)
+                    Text(
+                        tr(
+                            context,
+                            'Waiting more than 48 hours: your organisation\'s admins can decide too.',
+                            'Imesubiri zaidi ya saa 48: wasimamizi wa shirika lenu wanaweza kuamua pia.'),
+                        style: TextStyle(
+                            color: OnbColors.of(context).warn, fontSize: 13)),
                   if (t.previous > 0)
                     Text(
                         tr(context, 'Moved ${t.previous} times before',
@@ -270,8 +278,13 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(t.name),
-                subtitle: Text(tr(context, 'To ${t.to}: waiting for them',
-                    'Kwenda ${t.to}: wanasubiri')),
+                subtitle: Text(t.overdue
+                    ? tr(
+                        context,
+                        'To ${t.to}: over 48 hours, now with your organisation',
+                        'Kwenda ${t.to}: zaidi ya saa 48, sasa kwa shirika lenu')
+                    : tr(context, 'To ${t.to}: waiting for them',
+                        'Kwenda ${t.to}: wanasubiri')),
                 trailing: _busy.contains(t.id)
                     ? const SizedBox(
                         width: 20,

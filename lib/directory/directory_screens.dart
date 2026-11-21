@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '/app/router.dart';
 import '/onboarding/l10n.dart';
+import '/onboarding/location.dart';
 import '/onboarding/models.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
@@ -17,6 +19,7 @@ import '/onboarding/widgets/onboarding_ui.dart';
 import '/routes/complete_profile_route.dart';
 import 'directory_repository.dart';
 
+part 'leaders_screen.dart';
 part 'person_screen.dart';
 
 /// The Directory (docs/directory.md): your church's leaders and members,
@@ -182,7 +185,8 @@ class _DirectoryUnitScreenState extends State<DirectoryUnitScreen> {
   }
 
   Future<void> _load(String id) async {
-    final u = await runGuarded(context, () => DirectoryRepository.instance.unit(id));
+    final u =
+        await runGuarded(context, () => DirectoryRepository.instance.unit(id));
     if (!mounted) return;
     setState(() {
       _unit = u;
@@ -198,7 +202,8 @@ class _DirectoryUnitScreenState extends State<DirectoryUnitScreen> {
       title: u?.name ?? tr(context, 'Directory', 'Orodha'),
       subtitle: u == null
           ? null
-          : [u.level, if (u.organisation.isNotEmpty) u.organisation].join(' · '),
+          : [u.level, if (u.organisation.isNotEmpty) u.organisation]
+              .join(' · '),
       children: [
         if (_failed)
           InfoBanner(
@@ -242,11 +247,11 @@ class DirectoryMembersScreen extends StatelessWidget {
 
 // ─── Shared pieces ─────────────────────────────────────────────────────────
 
-void _openUnit(BuildContext context, String id) =>
-    context.pushNamed(DirectoryUnitScreen.routeName, queryParameters: {'id': id});
+void _openUnit(BuildContext context, String id) => context
+    .pushNamed(DirectoryUnitScreen.routeName, queryParameters: {'id': id});
 
-void _openPerson(BuildContext context, String id) =>
-    context.pushNamed(DirectoryPersonScreen.routeName, queryParameters: {'id': id});
+void _openPerson(BuildContext context, String id) => context
+    .pushNamed(DirectoryPersonScreen.routeName, queryParameters: {'id': id});
 
 Future<void> _launch(BuildContext context, Uri uri) async {
   var ok = false;
@@ -327,7 +332,8 @@ class _UnitBody extends StatelessWidget {
         // Departments and groups at any level; cells at a church.
         if (u.departments.isNotEmpty) ...[
           _Section(tr(context, 'Departments', 'Idara')),
-          for (final t in u.departments) _TeamCard(team: t, kind: TeamKind.department),
+          for (final t in u.departments)
+            _TeamCard(team: t, kind: TeamKind.department),
         ],
         if (u.groups.isNotEmpty) ...[
           _Section(tr(context, 'Groups', 'Vikundi')),
@@ -335,20 +341,24 @@ class _UnitBody extends StatelessWidget {
         ],
         if (u.cells.isNotEmpty) ...[
           _Section(tr(context, 'Cells', 'Seli')),
-          for (final t in u.cells) _TeamCard(team: t, kind: TeamKind.cell, cell: true),
+          for (final t in u.cells)
+            _TeamCard(team: t, kind: TeamKind.cell, cell: true),
         ],
         _NavRow(
           icon: Icons.history_rounded,
           title: tr(context, 'Leadership history', 'Historia ya uongozi'),
-          subtitle: tr(context, 'Who led here, and when', 'Waliongoza hapa, na lini'),
+          subtitle:
+              tr(context, 'Who led here, and when', 'Waliongoza hapa, na lini'),
           onTap: () => context.pushNamed(LeadershipHistoryScreen.routeName,
               queryParameters: {'unit': u.id}),
         ),
         _NavRow(
           icon: Icons.diversity_3_outlined,
           title: tr(context, 'Teams', 'Timu'),
-          subtitle: tr(context, 'Join a department, group or cell', 'Jiunge na idara, kikundi au seli'),
-          onTap: () => context.pushNamed(TeamsScreen.routeName, queryParameters: {'unit': u.id}),
+          subtitle: tr(context, 'Join a department, group or cell',
+              'Jiunge na idara, kikundi au seli'),
+          onTap: () => context.pushNamed(TeamsScreen.routeName,
+              queryParameters: {'unit': u.id}),
         ),
         if (church != null) ...[
           if (church.canSeeMembers && !compactChurch)
@@ -363,24 +373,8 @@ class _UnitBody extends StatelessWidget {
                   queryParameters: {'church': church.id, 'name': church.name}),
             ),
         ] else if (u.children.isNotEmpty) ...[
-          _Section(u.children.first.isChurch
-              ? tr(context, 'Churches', 'Makanisa')
-              : u.children.first.level),
-          for (final x in u.children)
-            _NavRow(
-              icon: x.isChurch ? Icons.church_outlined : Icons.account_tree_outlined,
-              title: x.name,
-              subtitle: x.isChurch
-                  ? [
-                      if (x.seniorPastor.isNotEmpty) x.seniorPastor,
-                      if (x.city.isNotEmpty) x.city,
-                    ].join(' · ')
-                  : x.churches == 1
-                      ? tr(context, '1 church', 'Kanisa 1')
-                      : tr(context, '${x.churches} churches',
-                          'Makanisa ${x.churches}'),
-              onTap: () => _openUnit(context, x.id),
-            ),
+          _ChildrenList(children: u.children),
+          _LeaderKinds(unit: u),
         ] else if (u.leaders.isEmpty)
           InfoBanner(
               text: tr(context, 'Nothing listed here yet.',
@@ -393,7 +387,9 @@ class _UnitBody extends StatelessWidget {
   List<Widget> _churchLeaders(BuildContext context, List<DirectoryLeader> all) {
     if (all.isEmpty) return const [];
     String group(DirectoryLeader l) => switch (l.category) {
-          'pastoral_position' || 'pastoral_certified' => tr(context, 'Pastors', 'Wachungaji'),
+          'pastoral_position' ||
+          'pastoral_certified' =>
+            tr(context, 'Pastors', 'Wachungaji'),
           'elder' => tr(context, 'Elders', 'Wazee wa kanisa'),
           'deacon' => tr(context, 'Deacons', 'Mashemasi'),
           'administrative' => tr(context, 'Officers', 'Maafisa'),
@@ -428,13 +424,15 @@ class _ChurchDetailsState extends State<_ChurchDetails> {
   Future<void> _join() async {
     setState(() => _sending = true);
     final repo = OnboardingRepository.instance;
-    final church = await runGuarded(context, () => repo.churchById(widget.church.id));
+    final church =
+        await runGuarded(context, () => repo.churchById(widget.church.id));
     if (!mounted) return;
     if (church == null) {
       setState(() => _sending = false);
       return;
     }
-    final sent = await runGuarded(context, () => repo.requestToJoin(church).then((_) => true));
+    final sent = await runGuarded(
+        context, () => repo.requestToJoin(church).then((_) => true));
     if (!mounted) return;
     setState(() => _sending = false);
     if (sent != true) return;
@@ -467,23 +465,32 @@ class _ChurchDetailsState extends State<_ChurchDetails> {
                   Icon(Icons.verified_rounded, size: 18, color: c.primary),
                   const SizedBox(width: 6),
                   Text(tr(context, 'Verified', 'Imethibitishwa'),
-                      style: TextStyle(color: c.primary, fontWeight: FontWeight.w600)),
+                      style: TextStyle(
+                          color: c.primary, fontWeight: FontWeight.w600)),
                 ],
               ),
             if (ch.memberCount != null)
-              Text(tr(context, '${ch.memberCount} members', 'Washirika ${ch.memberCount}'),
+              Text(
+                  tr(context, '${ch.memberCount} members',
+                      'Washirika ${ch.memberCount}'),
                   style: TextStyle(color: c.muted)),
           ],
         ),
         if (ch.address.isNotEmpty || ch.city.isNotEmpty)
-          _Detail(Icons.place_outlined, tr(context, 'Address', 'Anwani'),
-              [ch.address, ch.city].where((s) => s.isNotEmpty).toSet().join(', ')),
+          _Detail(
+              Icons.place_outlined,
+              tr(context, 'Address', 'Anwani'),
+              [ch.address, ch.city]
+                  .where((s) => s.isNotEmpty)
+                  .toSet()
+                  .join(', ')),
         if (ch.serviceTimes.isNotEmpty)
           _Detail(Icons.schedule_rounded, tr(context, 'Services', 'Ibada'),
               ch.serviceTimes.join('\n')),
         if (ch.about.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(ch.about, style: TextStyle(color: c.text, fontSize: 14.5, height: 1.4)),
+          Text(ch.about,
+              style: TextStyle(color: c.text, fontSize: 14.5, height: 1.4)),
         ],
         const SizedBox(height: 14),
         Wrap(
@@ -494,7 +501,8 @@ class _ChurchDetailsState extends State<_ChurchDetails> {
               _ActionButton(
                   icon: Icons.call_outlined,
                   label: tr(context, 'Call', 'Piga'),
-                  onTap: () => _launch(context, Uri(scheme: 'tel', path: ch.phone))),
+                  onTap: () =>
+                      _launch(context, Uri(scheme: 'tel', path: ch.phone))),
             if (mapQuery.isNotEmpty)
               _ActionButton(
                   icon: Icons.map_outlined,
@@ -507,7 +515,8 @@ class _ChurchDetailsState extends State<_ChurchDetails> {
               _ActionButton(
                   icon: Icons.mail_outline_rounded,
                   label: tr(context, 'Email', 'Barua pepe'),
-                  onTap: () => _launch(context, Uri(scheme: 'mailto', path: ch.email))),
+                  onTap: () =>
+                      _launch(context, Uri(scheme: 'mailto', path: ch.email))),
             if (ch.website.isNotEmpty)
               _ActionButton(
                   icon: Icons.language_rounded,
@@ -589,18 +598,22 @@ class _MemberListState extends State<_MemberList> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search_rounded),
-            hintText: tr(context, 'Find by name or title', 'Tafuta kwa jina au cheo'),
+            hintText:
+                tr(context, 'Find by name or title', 'Tafuta kwa jina au cheo'),
           ),
         ),
         const SizedBox(height: 8),
         Text(
-          tr(context, '${shown.length} of ${all.length}', '${shown.length} kati ya ${all.length}'),
+          tr(context, '${shown.length} of ${all.length}',
+              '${shown.length} kati ya ${all.length}'),
           style: TextStyle(color: c.muted, fontSize: 13),
         ),
         for (final m in shown)
           _NavRow(
             leading: _Avatar(name: m.name, url: m.avatarUrl),
-            title: m.isMe ? tr(context, '${m.name} (you)', '${m.name} (wewe)') : m.name,
+            title: m.isMe
+                ? tr(context, '${m.name} (you)', '${m.name} (wewe)')
+                : m.name,
             subtitle: m.titles.join(', '),
             onTap: () => _openPerson(context, m.personId),
           ),
@@ -647,12 +660,14 @@ class _Breadcrumb extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (final (i, (id, name, _)) in path.indexed) ...[
-            if (i > 0) Icon(Icons.chevron_right_rounded, size: 18, color: c.muted),
+            if (i > 0)
+              Icon(Icons.chevron_right_rounded, size: 18, color: c.muted),
             InkWell(
               onTap: () => _openUnit(context, id),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(name, style: TextStyle(color: c.primary, fontSize: 14)),
+                child: Text(name,
+                    style: TextStyle(color: c.primary, fontSize: 14)),
               ),
             ),
           ],
@@ -674,7 +689,8 @@ class _LeaderRow extends StatelessWidget {
       leading: _Avatar(name: l.name, url: l.avatarUrl),
       title: l.name,
       subtitle: tr(context, l.title, l.titleSw ?? l.title),
-      onTap: l.personId == null ? null : () => _openPerson(context, l.personId!),
+      onTap:
+          l.personId == null ? null : () => _openPerson(context, l.personId!),
     );
   }
 }
@@ -694,66 +710,78 @@ class _TeamCard extends StatelessWidget {
       onTap: () => context.pushNamed(TeamDetailScreen.routeName,
           queryParameters: {'kind': kind.name, 'id': t.id}),
       child: Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(t.name,
-                    style: TextStyle(color: c.text, fontSize: 15.5, fontWeight: FontWeight.w700)),
-              ),
-              if (t.members > 0)
-                Text(tr(context, '${t.members}', '${t.members}'),
-                    style: TextStyle(color: c.muted, fontSize: 13)),
-              if (t.members > 0) Icon(Icons.person_outline_rounded, size: 16, color: c.muted),
-            ],
-          ),
-          if (cell && t.schedule.isNotEmpty)
-            Text(t.schedule, style: TextStyle(color: c.muted, fontSize: 13.5)),
-          if (cell && t.address.isNotEmpty)
-            Text(t.address, style: TextStyle(color: c.muted, fontSize: 13.5)),
-          if (t.leaders.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 4),
-              child: Text(tr(context, 'No leader listed', 'Hakuna kiongozi aliyeorodheshwa'),
-                  style: TextStyle(color: c.muted, fontSize: 13.5)),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: c.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(t.name,
+                      style: TextStyle(
+                          color: c.text,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+                if (t.members > 0)
+                  Text(tr(context, '${t.members}', '${t.members}'),
+                      style: TextStyle(color: c.muted, fontSize: 13)),
+                if (t.members > 0)
+                  Icon(Icons.person_outline_rounded, size: 16, color: c.muted),
+              ],
             ),
-          for (final l in t.leaders)
-            InkWell(
-              onTap: l.personId == null ? null : () => _openPerson(context, l.personId!),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    _Avatar(name: l.name, size: 28),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text.rich(TextSpan(children: [
-                        TextSpan(text: l.name, style: TextStyle(color: c.text, fontSize: 14.5)),
-                        TextSpan(
-                            text: '  ${_role(context, l.title)}',
-                            style: TextStyle(color: c.muted, fontSize: 13)),
-                      ])),
-                    ),
-                  ],
+            if (cell && t.schedule.isNotEmpty)
+              Text(t.schedule,
+                  style: TextStyle(color: c.muted, fontSize: 13.5)),
+            if (cell && t.address.isNotEmpty)
+              Text(t.address, style: TextStyle(color: c.muted, fontSize: 13.5)),
+            if (t.leaders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
+                child: Text(
+                    tr(context, 'No leader listed',
+                        'Hakuna kiongozi aliyeorodheshwa'),
+                    style: TextStyle(color: c.muted, fontSize: 13.5)),
+              ),
+            for (final l in t.leaders)
+              InkWell(
+                onTap: l.personId == null
+                    ? null
+                    : () => _openPerson(context, l.personId!),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      _Avatar(name: l.name, size: 28),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text.rich(TextSpan(children: [
+                          TextSpan(
+                              text: l.name,
+                              style: TextStyle(color: c.text, fontSize: 14.5)),
+                          TextSpan(
+                              text: '  ${_role(context, l.title)}',
+                              style: TextStyle(color: c.muted, fontSize: 13)),
+                        ])),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
 
-  String _role(BuildContext context, String role) => switch (role.toLowerCase()) {
+  String _role(BuildContext context, String role) =>
+      switch (role.toLowerCase()) {
         'leader' => tr(context, 'Leader', 'Kiongozi'),
         'chairman' => tr(context, 'Chairman', 'Mwenyekiti'),
         'secretary' => tr(context, 'Secretary', 'Katibu'),
@@ -787,7 +815,10 @@ class _Avatar extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: Text(initials,
-          style: TextStyle(color: c.primary, fontWeight: FontWeight.w700, fontSize: size * 0.36)),
+          style: TextStyle(
+              color: c.primary,
+              fontWeight: FontWeight.w700,
+              fontSize: size * 0.36)),
     );
     if (url == null || url!.isEmpty) return fallback;
     return ClipOval(
@@ -822,7 +853,8 @@ class _NavRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+        decoration:
+            BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
         child: Row(
           children: [
             leading ??
@@ -833,7 +865,8 @@ class _NavRow extends StatelessWidget {
                     color: c.primary.withValues(alpha: c.isDark ? 0.2 : 0.09),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon ?? Icons.circle_outlined, size: 20, color: c.primary),
+                  child: Icon(icon ?? Icons.circle_outlined,
+                      size: 20, color: c.primary),
                 ),
             const SizedBox(width: 12),
             Expanded(
@@ -841,13 +874,18 @@ class _NavRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: TextStyle(color: c.text, fontSize: 15, fontWeight: FontWeight.w600)),
+                      style: TextStyle(
+                          color: c.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600)),
                   if (subtitle.isNotEmpty)
-                    Text(subtitle, style: TextStyle(color: c.muted, fontSize: 13)),
+                    Text(subtitle,
+                        style: TextStyle(color: c.muted, fontSize: 13)),
                 ],
               ),
             ),
-            if (onTap != null) Icon(Icons.chevron_right_rounded, color: c.muted),
+            if (onTap != null)
+              Icon(Icons.chevron_right_rounded, color: c.muted),
           ],
         ),
       ),
@@ -866,7 +904,8 @@ class _Section extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 6),
       child: Text(text,
-          style: TextStyle(color: c.text, fontSize: 16, fontWeight: FontWeight.w700)),
+          style: TextStyle(
+              color: c.text, fontSize: 16, fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -904,7 +943,8 @@ class _Detail extends StatelessWidget {
 }
 
 class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.icon, required this.label, required this.onTap});
+  const _ActionButton(
+      {required this.icon, required this.label, required this.onTap});
 
   final IconData icon;
   final String label;

@@ -30,11 +30,13 @@ void main() {
     GoRoute r(String name, String path, Widget w) =>
         GoRoute(name: name, path: path, builder: (_, __) => w);
     final router = GoRouter(initialLocation: start, routes: [
-      r(LeadershipScreen.routeName, LeadershipScreen.routePath, const LeadershipScreen()),
+      r(LeadershipScreen.routeName, LeadershipScreen.routePath,
+          const LeadershipScreen()),
       r(LeadershipTitlesScreen.routeName, LeadershipTitlesScreen.routePath,
           const LeadershipTitlesScreen()),
     ]);
-    await t.pumpWidget(MaterialApp.router(theme: AppTheme.light, routerConfig: router));
+    await t.pumpWidget(
+        MaterialApp.router(theme: AppTheme.light, routerConfig: router));
     await settle(t);
   }
 
@@ -79,8 +81,9 @@ void main() {
     expect(find.text('Replace Samson Mollel?'), findsOneWidget);
     await tap(t, find.widgetWithText(FilledButton, 'Replace'));
     expect(find.text('Peter Swai is now Senior Pastor.'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Past leaders'), 200,
+    await t.scrollUntilVisible(find.text('Samson Mollel'), 200,
         scrollable: find.byType(Scrollable).first);
+    expect(find.text('Past leaders'), findsOneWidget);
     expect(find.text('Samson Mollel'), findsOneWidget); // now in the history
   });
 
@@ -92,14 +95,16 @@ void main() {
     await t.enterText(find.byType(TextField).first, 'Mzee Juma Ally');
     await tap(t, find.text('Continue'));
     await tap(t, find.widgetWithText(FilledButton, 'Replace'));
-    expect(find.text('Mzee Juma Ally is now Church Secretary.'), findsOneWidget);
+    expect(
+        find.text('Mzee Juma Ally is now Church Secretary.'), findsOneWidget);
     expect(find.textContaining('No account'), findsOneWidget);
   });
 
   testWidgets('end a term', (t) async {
     await show(t, LeadershipScreen.routePath);
     await tap(t, find.byTooltip('End term').first);
-    expect(find.text("End Samson Mollel's term as Senior Pastor?"), findsOneWidget);
+    expect(find.text("End Samson Mollel's term as Senior Pastor?"),
+        findsOneWidget);
     await tap(t, find.widgetWithText(FilledButton, 'End term'));
     expect(find.text("Samson Mollel's term has ended."), findsOneWidget);
   });
@@ -138,6 +143,7 @@ void main() {
     await tap(t, find.byType(DropdownButtonFormField<String>));
     await tap(t, find.text('Elders').last);
     await tap(t, find.text('Save'));
-    expect(find.text('There is already a title with that name.'), findsOneWidget);
+    expect(
+        find.text('There is already a title with that name.'), findsOneWidget);
   });
 }

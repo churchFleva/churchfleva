@@ -25,7 +25,9 @@ class JoinRequest {
         personId: j['person_id'] as String,
         name: j['name'] as String? ?? '',
         contact: j['contact'] as String? ?? '',
-        dependants: [for (final d in (j['dependants'] as List?) ?? const []) '$d'],
+        dependants: [
+          for (final d in (j['dependants'] as List?) ?? const []) '$d'
+        ],
       );
 }
 
@@ -130,6 +132,7 @@ class TransferIn {
     this.reason = '',
     this.phone = '',
     this.previous = 0,
+    this.overdue = false,
   });
 
   final String id;
@@ -142,6 +145,9 @@ class TransferIn {
   /// Transfers they have had before.
   final int previous;
 
+  /// Waiting more than 48 hours: the organisation's admins see it too.
+  final bool overdue;
+
   factory TransferIn.fromJson(Map<String, dynamic> j) => TransferIn(
         id: j['id'] as String,
         personId: j['person_id'] as String,
@@ -150,6 +156,7 @@ class TransferIn {
         reason: j['reason'] as String? ?? '',
         phone: j['phone'] as String? ?? '',
         previous: (j['previous'] as num?)?.toInt() ?? 0,
+        overdue: j['overdue'] == true,
       );
 }
 
@@ -162,6 +169,7 @@ class TransferOut {
     required this.name,
     required this.to,
     this.reason = '',
+    this.overdue = false,
   });
 
   final String id;
@@ -170,12 +178,16 @@ class TransferOut {
   final String to;
   final String reason;
 
+  /// Waiting more than 48 hours.
+  final bool overdue;
+
   factory TransferOut.fromJson(Map<String, dynamic> j) => TransferOut(
         id: j['id'] as String,
         personId: j['person_id'] as String,
         name: j['name'] as String? ?? '',
         to: j['to'] as String? ?? '',
         reason: j['reason'] as String? ?? '',
+        overdue: j['overdue'] == true,
       );
 }
 
@@ -239,10 +251,18 @@ class ChurchPeople {
       canRemoveLast: j['can_remove_last'] == true,
       suspended: [
         for (final x in list('suspended'))
-          (x['person_id'] as String, x['name'] as String? ?? '', x['reason'] as String? ?? '')
+          (
+            x['person_id'] as String,
+            x['name'] as String? ?? '',
+            x['reason'] as String? ?? ''
+          )
       ],
-      transfersIn: [for (final x in list('transfers_in')) TransferIn.fromJson(x)],
-      transfersOut: [for (final x in list('transfers_out')) TransferOut.fromJson(x)],
+      transfersIn: [
+        for (final x in list('transfers_in')) TransferIn.fromJson(x)
+      ],
+      transfersOut: [
+        for (final x in list('transfers_out')) TransferOut.fromJson(x)
+      ],
     );
   }
 }

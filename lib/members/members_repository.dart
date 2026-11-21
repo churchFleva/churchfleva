@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '/admin/admin_repository.dart';
+import '/directory/directory_repository.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/supabase_onboarding_repository.dart';
 
@@ -273,6 +274,146 @@ class TransferTarget {
   final String city;
 }
 
+/// A transfer the organisation's admins can act on: overdue (waiting past
+/// 48 hours) or declined (to override).
+@immutable
+class OrgTransfer {
+  const OrgTransfer({
+    required this.id,
+    required this.name,
+    required this.from,
+    required this.to,
+    this.reason = '',
+    this.declineReason = '',
+    this.hours = 0,
+  });
+
+  final String id;
+  final String name;
+  final String from;
+  final String to;
+  final String reason;
+  final String declineReason;
+
+  /// How long it has waited (overdue ones).
+  final int hours;
+
+  factory OrgTransfer.fromJson(Map<String, dynamic> j) => OrgTransfer(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        from: j['from'] as String? ?? '',
+        to: j['to'] as String? ?? '',
+        reason: j['reason'] as String? ?? '',
+        declineReason: j['decline_reason'] as String? ?? '',
+        hours: (j['hours'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// A household in a church's register.
+@immutable
+class HouseholdSummary {
+  const HouseholdSummary(
+      {required this.id,
+      required this.name,
+      this.area = '',
+      this.head,
+      this.people = 0});
+
+  final String id;
+  final String name;
+  final String area;
+  final String? head;
+  final int people;
+
+  factory HouseholdSummary.fromJson(Map<String, dynamic> j) => HouseholdSummary(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        area: j['area'] as String? ?? '',
+        head: j['head'] as String?,
+        people: (j['people'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Someone in a household.
+@immutable
+class HouseholdPerson {
+  const HouseholdPerson({
+    required this.entryId,
+    this.personId,
+    required this.name,
+    required this.relationship,
+    this.isHead = false,
+    this.isMember = false,
+    this.hasLogin = false,
+    this.isMe = false,
+    this.phone = '',
+  });
+
+  /// Their row in the household.
+  final String entryId;
+  final String? personId;
+  final String name;
+  final String relationship;
+  final bool isHead;
+
+  /// A verified member of the church.
+  final bool isMember;
+  final bool hasLogin;
+  final bool isMe;
+
+  /// Managers only.
+  final String phone;
+
+  factory HouseholdPerson.fromJson(Map<String, dynamic> j) => HouseholdPerson(
+        entryId: j['entry_id'] as String,
+        personId: j['person_id'] as String?,
+        name: j['name'] as String? ?? '',
+        relationship: j['relationship'] as String? ?? 'other',
+        isHead: j['is_head'] == true,
+        isMember: j['is_member'] == true,
+        hasLogin: j['has_login'] == true,
+        isMe: j['is_me'] == true,
+        phone: j['phone'] as String? ?? '',
+      );
+}
+
+/// One household (`household`).
+@immutable
+class Household {
+  const Household({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.area = '',
+    this.phone = '',
+    required this.churchId,
+    this.canManage = false,
+    this.people = const [],
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String area;
+  final String phone;
+  final String churchId;
+  final bool canManage;
+  final List<HouseholdPerson> people;
+
+  factory Household.fromJson(Map<String, dynamic> j) => Household(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        description: j['description'] as String? ?? '',
+        area: j['area'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+        churchId: j['church_id'] as String,
+        canManage: j['can_manage'] == true,
+        people: [
+          for (final x in _maps(j['people'])) HouseholdPerson.fromJson(x)
+        ],
+      );
+}
+
 /// Members management (docs/membership.md).
 abstract class MembersRepository {
   static MembersRepository get instance =>
@@ -306,6 +447,35 @@ abstract class MembersRepository {
       String churchId, String personId, String toChurchId, String reason);
   Future<void> cancelTransfer(String requestId);
   Future<void> decideTransfer(String requestId, bool approve, {String? reason});
+
+  /// Transfers needing the organisation's admins: (overdue, declined).
+  Future<(List<OrgTransfer>, List<OrgTransfer>)> organisationTransfers(
+      String domainId);
+
+  /// A church's households, matching [search] (its admins).
+  Future<List<HouseholdSummary>> households(String churchId, {String? search});
+  Future<Household> household(String familyId);
+
+  /// Creates (no [familyId]) or edits a household. Returns its id.
+  Future<String> saveHousehold(String churchId, String? familyId,
+      {required String name,
+      String area = '',
+      String phone = '',
+      String description = ''});
+
+  /// Adds a member of the church (out of any other household there).
+  Future<void> addHouseholdMember(
+      String familyId, String personId, String relationship);
+
+  /// Adds a relative who isn't a member of the church.
+  Future<void> addRelative(String familyId, String name, String relationship,
+      {String phone = ''});
+  Future<void> setRelationship(String entryId, String relationship);
+  Future<void> removeFromHousehold(String entryId);
+  Future<void> closeHousehold(String familyId);
+
+  /// Completes a declined transfer (the organisation's admins).
+  Future<void> overrideTransfer(String requestId, {String? note});
 
   /// The caller's privacy level per field (privacy_fields code → level code).
   Future<Map<String, String>> myPrivacy();
@@ -408,6 +578,82 @@ class SupabaseMembersRepository implements MembersRepository {
           {'p_request': requestId, 'p_approve': approve, 'p_reason': reason});
 
   @override
+  Future<(List<OrgTransfer>, List<OrgTransfer>)> organisationTransfers(
+      String domainId) async {
+    final r =
+        _map(await _db.rpc('organisation_transfers', {'p_domain': domainId}));
+    return (
+      [for (final x in _maps(r['overdue'])) OrgTransfer.fromJson(x)],
+      [for (final x in _maps(r['declined'])) OrgTransfer.fromJson(x)],
+    );
+  }
+
+  @override
+  Future<List<HouseholdSummary>> households(String churchId,
+          {String? search}) async =>
+      [
+        for (final x in _maps(await _db.rpc(
+            'church_households', {'p_church': churchId, 'p_search': search})))
+          HouseholdSummary.fromJson(x)
+      ];
+
+  @override
+  Future<Household> household(String familyId) async => Household.fromJson(
+      _map(await _db.rpc('household', {'p_family': familyId})));
+
+  @override
+  Future<String> saveHousehold(String churchId, String? familyId,
+          {required String name,
+          String area = '',
+          String phone = '',
+          String description = ''}) async =>
+      await _db.rpc<dynamic>('save_household', {
+        'p_church': churchId,
+        'p': {
+          if (familyId != null) 'id': familyId,
+          'name': name,
+          'area': area,
+          'phone': phone,
+          'description': description,
+        },
+      }) as String;
+
+  @override
+  Future<void> addHouseholdMember(
+          String familyId, String personId, String relationship) =>
+      _db.rpc<dynamic>('add_household_member', {
+        'p_family': familyId,
+        'p_person': personId,
+        'p_relationship': relationship
+      });
+
+  @override
+  Future<void> addRelative(String familyId, String name, String relationship,
+          {String phone = ''}) =>
+      _db.rpc<dynamic>('add_household_relative', {
+        'p_family': familyId,
+        'p': {'name': name, 'relationship': relationship, 'phone': phone},
+      });
+
+  @override
+  Future<void> setRelationship(String entryId, String relationship) =>
+      _db.rpc<dynamic>('set_household_relationship',
+          {'p_entry': entryId, 'p_relationship': relationship});
+
+  @override
+  Future<void> removeFromHousehold(String entryId) =>
+      _db.rpc<dynamic>('remove_household_entry', {'p_entry': entryId});
+
+  @override
+  Future<void> closeHousehold(String familyId) =>
+      _db.rpc<dynamic>('close_household', {'p_family': familyId});
+
+  @override
+  Future<void> overrideTransfer(String requestId, {String? note}) =>
+      _db.rpc<dynamic>(
+          'override_member_transfer', {'p_request': requestId, 'p_note': note});
+
+  @override
   Future<Map<String, String>> myPrivacy() async => {
         for (final x in _maps(await _db.rpc('my_privacy')))
           x['field'] as String: x['level'] as String? ?? 'members'
@@ -441,6 +687,25 @@ class SampleMembersRepository implements MembersRepository {
   void reset() {
     _next = 0;
     _privacy.clear();
+    _resetHouseholds();
+    _overdue
+      ..clear()
+      ..add(const OrgTransfer(
+          id: 'tr-late',
+          name: 'Halima Juma',
+          from: 'KLPT Bethelehemu Boko',
+          to: 'KLPT Kibaha',
+          reason: 'Moved to Kibaha for her business',
+          hours: 73));
+    _declined
+      ..clear()
+      ..add(const OrgTransfer(
+          id: 'tr-no',
+          name: 'Peter Swai',
+          from: 'KLPT Bethelehemu Boko',
+          to: 'KLPT Mbezi Beach',
+          reason: 'Closer to his new home',
+          declineReason: 'We have no space this month'));
     _families
       ..clear()
       ..add(const MemberFamily(id: 'f-mollel', name: 'Mollel family', members: [
@@ -686,6 +951,24 @@ class SampleMembersRepository implements MembersRepository {
       throw const OnboardingException('reason_required');
     }
     SampleAdminRepository.shared.transferDecided(requestId, approve);
+    _overdue.removeWhere((t) => t.id == requestId);
+  }
+
+  final List<OrgTransfer> _overdue = [];
+  final List<OrgTransfer> _declined = [];
+
+  @override
+  Future<(List<OrgTransfer>, List<OrgTransfer>)> organisationTransfers(
+      String domainId) async {
+    await Future<void>.delayed(_delay);
+    if (_members.isEmpty) reset();
+    return (List.of(_overdue), List.of(_declined));
+  }
+
+  @override
+  Future<void> overrideTransfer(String requestId, {String? note}) async {
+    await Future<void>.delayed(_delay);
+    _declined.removeWhere((t) => t.id == requestId);
   }
 
   @override
@@ -713,5 +996,206 @@ class SampleMembersRepository implements MembersRepository {
   Future<void> setMyPrivacy(String field, String level) async {
     await Future<void>.delayed(_delay);
     _privacy[field] = level;
+  }
+
+  final Map<String, Household> _households = {};
+
+  bool _householdsReady = false;
+
+  void _resetHouseholds() {
+    _householdsReady = true;
+    _households
+      ..clear()
+      ..['f-mollel'] = const Household(
+        id: 'f-mollel',
+        name: 'Mollel family',
+        area: 'Boko',
+        churchId: 'c-boko',
+        canManage: true,
+        people: [
+          HouseholdPerson(
+              entryId: 'e1',
+              personId: 'p-grace',
+              name: 'Grace Anna Mollel',
+              relationship: 'head',
+              isHead: true,
+              isMember: true),
+          HouseholdPerson(
+              entryId: 'e2',
+              personId: 'p-joseph',
+              name: 'Joseph Mollel',
+              relationship: 'son',
+              isMember: true),
+          HouseholdPerson(
+              entryId: 'e3',
+              personId: 'p-frank',
+              name: 'Frank Mollel',
+              relationship: 'son',
+              isMember: true),
+          HouseholdPerson(
+              entryId: 'e4',
+              personId: 'p-zawadi',
+              name: 'Zawadi Mollel',
+              relationship: 'daughter',
+              isMember: true),
+        ],
+      );
+  }
+
+  Household _copyHousehold(Household h,
+          {List<HouseholdPerson>? people,
+          String? name,
+          String? area,
+          String? phone}) =>
+      Household(
+        id: h.id,
+        name: name ?? h.name,
+        description: h.description,
+        area: area ?? h.area,
+        phone: phone ?? h.phone,
+        churchId: h.churchId,
+        canManage: h.canManage,
+        people: people ?? h.people,
+      );
+
+  @override
+  Future<List<HouseholdSummary>> households(String churchId,
+      {String? search}) async {
+    await Future<void>.delayed(_delay);
+    if (!_householdsReady) _resetHouseholds();
+    final q = (search ?? '').trim().toLowerCase();
+    return [
+      for (final h in _households.values)
+        if (q.isEmpty ||
+            h.name.toLowerCase().contains(q) ||
+            h.people.any((p) => p.name.toLowerCase().contains(q)))
+          HouseholdSummary(
+            id: h.id,
+            name: h.name,
+            area: h.area,
+            head: h.people.where((p) => p.isHead).firstOrNull?.name,
+            people: h.people.length,
+          ),
+    ];
+  }
+
+  @override
+  Future<Household> household(String familyId) async {
+    await Future<void>.delayed(_delay);
+    if (!_householdsReady) _resetHouseholds();
+    final h = _households[familyId];
+    if (h == null) throw const OnboardingException('not_found');
+    return h;
+  }
+
+  @override
+  Future<String> saveHousehold(String churchId, String? familyId,
+      {required String name,
+      String area = '',
+      String phone = '',
+      String description = ''}) async {
+    await Future<void>.delayed(_delay);
+    if (familyId != null) {
+      _households[familyId] = _copyHousehold(_households[familyId]!,
+          name: name, area: area, phone: phone);
+      return familyId;
+    }
+    final id = 'f-new${_next++}';
+    _households[id] = Household(
+        id: id,
+        name: name,
+        area: area,
+        phone: phone,
+        churchId: churchId,
+        canManage: true);
+    return id;
+  }
+
+  @override
+  Future<void> addHouseholdMember(
+      String familyId, String personId, String relationship) async {
+    await Future<void>.delayed(_delay);
+    for (final e in _households.entries.toList()) {
+      _households[e.key] = _copyHousehold(e.value, people: [
+        for (final p in e.value.people)
+          if (p.personId != personId) p
+      ]);
+    }
+    final h = _households[familyId]!;
+    final name = _members[personId]?.name ??
+        (await SampleDirectoryRepository.shared.members('c-boko'))
+            .where((m) => m.personId == personId)
+            .firstOrNull
+            ?.name ??
+        personId;
+    _households[familyId] = _copyHousehold(h, people: [
+      ...h.people,
+      HouseholdPerson(
+          entryId: 'e-new${_next++}',
+          personId: personId,
+          name: name,
+          relationship: relationship,
+          isMember: true),
+    ]);
+  }
+
+  @override
+  Future<void> addRelative(String familyId, String name, String relationship,
+      {String phone = ''}) async {
+    await Future<void>.delayed(_delay);
+    final h = _households[familyId]!;
+    _households[familyId] = _copyHousehold(h, people: [
+      ...h.people,
+      HouseholdPerson(
+          entryId: 'e-new${_next++}',
+          personId: 'p-new$_next',
+          name: name,
+          relationship: relationship,
+          phone: phone),
+    ]);
+  }
+
+  @override
+  Future<void> setRelationship(String entryId, String relationship) async {
+    await Future<void>.delayed(_delay);
+    for (final e in _households.entries.toList()) {
+      if (!e.value.people.any((p) => p.entryId == entryId)) continue;
+      _households[e.key] = _copyHousehold(e.value, people: [
+        for (final p in e.value.people)
+          HouseholdPerson(
+            entryId: p.entryId,
+            personId: p.personId,
+            name: p.name,
+            relationship: p.entryId == entryId
+                ? relationship
+                : (relationship == 'head' && p.relationship == 'head'
+                    ? 'other'
+                    : p.relationship),
+            isHead: p.entryId == entryId
+                ? relationship == 'head'
+                : (relationship == 'head' ? false : p.isHead),
+            isMember: p.isMember,
+            hasLogin: p.hasLogin,
+            phone: p.phone,
+          ),
+      ]);
+    }
+  }
+
+  @override
+  Future<void> removeFromHousehold(String entryId) async {
+    await Future<void>.delayed(_delay);
+    for (final e in _households.entries.toList()) {
+      _households[e.key] = _copyHousehold(e.value, people: [
+        for (final p in e.value.people)
+          if (p.entryId != entryId) p
+      ]);
+    }
+  }
+
+  @override
+  Future<void> closeHousehold(String familyId) async {
+    await Future<void>.delayed(_delay);
+    _households.remove(familyId);
   }
 }

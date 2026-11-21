@@ -17,6 +17,7 @@ class AdminRoles {
     this.verifiesNew = false,
     this.churchIds = const [],
     this.organisations = const [],
+    this.units = const [],
   });
 
   /// On the ChurchFleva team: outside every church and organisation.
@@ -32,8 +33,16 @@ class AdminRoles {
   /// Organisations they administer: (id, short name).
   final List<(String, String)> organisations;
 
+  /// Units they run in an organisation they don't administer (a
+  /// province, say): (id, name, organisation id).
+  final List<(String, String, String)> units;
+
   bool get any =>
-      staff || platform || churchIds.isNotEmpty || organisations.isNotEmpty;
+      staff ||
+      platform ||
+      churchIds.isNotEmpty ||
+      organisations.isNotEmpty ||
+      units.isNotEmpty;
 
   /// Who verifies churches: an organisation's own admins verify its
   /// churches; ChurchFleva verifies only new organisations.
@@ -49,6 +58,14 @@ class AdminRoles {
         organisations: [
           for (final d in (j['domains'] as List?) ?? const [])
             ((d as Map)['id'] as String, d['short_name'] as String),
+        ],
+        units: [
+          for (final u in (j['units'] as List?) ?? const [])
+            (
+              (u as Map)['id'] as String,
+              u['name'] as String? ?? '',
+              u['domain_id'] as String
+            ),
         ],
       );
 }
@@ -316,7 +333,8 @@ class SupabaseAdminRepository implements AdminRepository {
           {'p_domain': domainId, 'p_person': personId});
 
   @override
-  Future<ChurchPeople> churchPeople(String churchId) async =>
+  Future<ChurchPeople> churchPeople(
+          String churchId) async =>
       ChurchPeople.fromJson(
           ((await _db.rpc('church_people', {'p_church': churchId})) as Map)
               .cast<String, dynamic>());
@@ -611,6 +629,7 @@ class SampleAdminRepository implements AdminRepository {
         if (a.id != personId) a
     ];
   }
+
   @override
   Future<ChurchPeople> churchPeople(String churchId) async {
     await Future<void>.delayed(_delay);
@@ -675,7 +694,8 @@ class SampleAdminRepository implements AdminRepository {
       ],
       members: [
         ..._people.members,
-        if (accepted) ChurchMember(personId: t.personId, name: t.name, contact: t.phone),
+        if (accepted)
+          ChurchMember(personId: t.personId, name: t.name, contact: t.phone),
       ],
     );
   }
