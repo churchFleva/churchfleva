@@ -218,12 +218,16 @@ class DirectoryUnit {
     this.departments = const [],
     this.groups = const [],
     this.cells = const [],
+    this.canManageLeaders = false,
   });
 
   final String id;
   final String name;
   final String level;
   final String organisation;
+
+  /// The viewer may add and end leaders here (docs/leadership.md).
+  final bool canManageLeaders;
 
   /// From the top down to the parent: (id, name, level).
   final List<(String, String, String)> path;
@@ -260,6 +264,7 @@ class DirectoryUnit {
       departments: [for (final t in _maps(j['departments'])) DirectoryTeam.fromJson(t)],
       groups: [for (final t in _maps(j['groups'])) DirectoryTeam.fromJson(t)],
       cells: [for (final t in _maps(j['cells'])) DirectoryTeam.fromJson(t)],
+      canManageLeaders: j['can_manage_leaders'] == true,
     );
   }
 }
@@ -506,6 +511,7 @@ class SampleDirectoryRepository implements DirectoryRepository {
       name: 'KLPT Bethelehemu Boko',
       level: 'Church',
       organisation: 'KLPT',
+      canManageLeaders: true,
       path: const [
         ('u-national', 'KLPT Tanzania', 'National'),
         ('u-dar', 'Dar es Salaam', 'Province'),

@@ -164,6 +164,41 @@ Province Secretary, Province Treasurer and Asst. Province Treasurer. "Who is the
 Bishop of Province Dar?" filters on `unit_id`, `default_position = 'top_leader'`
 and `removed_at IS NULL`.
 
+## In the app
+
+Admin → **Leadership** (a church admin: their church) or **KLPT leadership**
+(an organisation admin: the top of the tree, then down through each level and
+church). The Directory's **Manage leadership** button opens the same screen
+for a page the viewer may manage. Server functions are in
+`supabase/migrations/20261128090000_leadership_management.sql`; checks in
+`supabase/tests/leadership.sql`.
+
+| Screen | Does |
+| --- | --- |
+| Leadership (`/leadership`, `?unit=` or `?domain=`) | Leaders now, with title, since when, and their church if not this one, or "No account". **Add leader**: pick a title, then a person (this church's members, or anyone in the organisation, as the title allows) or, for officer titles, someone without an account; a held single-holder title asks "Replace Samson Mollel?" first. **End term** (with an optional note). A church's departments, groups and cells: set or remove their leader, vice, secretary and treasurer (cells: leader only). The units below, to go down the tree. Past leaders. |
+| Titles (`/leadership/titles`) | The organisation's titles, above the church and in every church, and a church's own. Add or edit: name, Swahili name, category, used above the church, one person at a time. Remove: only when nobody holds it; one held before is hidden but kept for the history. |
+
+Who manages what:
+
+| What | Who |
+| --- | --- |
+| A church's leaders and its own titles | Its church admins, and its organisation's admins |
+| Leaders of a level above the church | The organisation's admins, and unit admins of that branch |
+| The organisation's titles | Its admins |
+| A team's vice, secretary and treasurer | The church's admins, and the team's leader |
+| A team's leader | The church's admins |
+
+Where a holder may come from follows "Allowed origins by category" above:
+pastors, elders, deacons and team leaders from the church itself; officers
+from anywhere in the organisation or without an account; levels above the
+church from any of the organisation's churches. Cross-organisation accounts
+and system-admin approval for external bishops are not built yet.
+
+Assignments record `assigned_by`, `person_origin`, `ended_by` and
+`ended_at`; every change is in the audit log (`leader_assigned`,
+`leader_removed`, `leadership_title_saved`, `leadership_title_retired`,
+`team_officer_set`).
+
 ## Directories and statistics
 
 These work at church, province and domain scope:

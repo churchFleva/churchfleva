@@ -142,6 +142,14 @@ begin
       ('Deacon', 'Shemasi', 3, 23, 'deacon', 'local_church'),
       ('Church Secretary', 'Katibu wa Kanisa', 3, 24, 'administrative', 'local_church'))
       as v(t, sw, lvl, so, cat, scope);
+  -- One holder at a time (20261128090000 adds is_singular).
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'leadership_titles' and column_name = 'is_singular') then
+    execute $u$update public.leadership_titles set is_singular = true
+                where domain_id = '00000000-0000-4000-a000-000000000001'
+                  and title in ('Presiding Bishop', 'General Secretary', 'National Treasurer', 'Bishop',
+                                'Province Secretary', 'Senior Pastor', 'Church Secretary')$u$;
+  end if;
 
   insert into public.leadership_assignments (unit_id, title_id, user_id, assigned_at, is_current)
   select u, (select id from public.leadership_titles where domain_id = KLPT and title = t), p, current_date - 400, true
