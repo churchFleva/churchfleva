@@ -39,6 +39,8 @@ void main() {
           const DirectoryPersonScreen()),
       r(DirectoryLeadersScreen.routeName, DirectoryLeadersScreen.routePath,
           const DirectoryLeadersScreen()),
+      r(DirectorySearchScreen.routeName, DirectorySearchScreen.routePath,
+          const DirectorySearchScreen()),
     ]);
     await t.pumpWidget(
         MaterialApp.router(theme: AppTheme.light, routerConfig: router));
@@ -65,6 +67,8 @@ void main() {
         '${DirectoryPersonScreen.routePath}?id=p-grace',
         '${DirectoryPersonScreen.routePath}?id=p-gideon',
         '${DirectoryLeadersScreen.routePath}?unit=u-national&kind=pastoral_position&name=KLPT Tanzania',
+        DirectorySearchScreen.routePath,
+        '${DirectorySearchScreen.routePath}?q=mollel',
       ]) {
         await show(t, path, size: size);
         expect(t.takeException(), isNull, reason: path);
@@ -194,5 +198,52 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Gideon Mwakalinga'), findsNothing);
     expect(find.text('Elias Kaaya'), findsOneWidget);
+  });
+
+  Future<void> search(WidgetTester t, String q) async {
+    await t.enterText(find.byKey(const Key('directorySearchField')), q);
+    await t.pump(const Duration(milliseconds: 400));
+    await settle(t);
+  }
+
+  testWidgets('search from the Directory: a church, then open it', (t) async {
+    await show(t, DirectoryScreen.routePath);
+    await tap(t, find.text('Search churches, places and people'));
+    expect(find.text('Try'), findsOneWidget);
+    await search(t, 'boko');
+    expect(find.text('Churches'), findsOneWidget);
+    expect(find.text('KLPT Bethelehemu Boko'), findsOneWidget);
+    await tap(t, find.text('KLPT Bethelehemu Boko'));
+    expect(find.text('Church · KLPT'), findsOneWidget); // its page
+  });
+
+  testWidgets('search: words in any order, leaders by title and place',
+      (t) async {
+    await show(t, DirectorySearchScreen.routePath);
+    await search(t, 'pastor boko');
+    expect(find.text('Leaders'), findsOneWidget);
+    expect(find.text('Samson Mollel'), findsOneWidget);
+    expect(find.text('Ruth Mbwambo'), findsOneWidget);
+    expect(find.text('Gideon Mwakalinga'), findsNothing);
+
+    await search(t, 'mollel grace');
+    expect(find.text('Grace Anna Mollel'), findsOneWidget);
+    expect(find.text('Elder · KLPT Bethelehemu Boko'), findsOneWidget);
+  });
+
+  testWidgets('search: places, your own church first, and its members',
+      (t) async {
+    await show(t, DirectorySearchScreen.routePath);
+    await tap(t, find.text('Dar es Salaam'));
+    expect(find.text('Places'), findsOneWidget);
+    expect(find.text('Province · KLPT Tanzania'), findsOneWidget);
+    expect(find.text('Your church · Boko, Dar es Salaam'), findsOneWidget);
+
+    await search(t, 'peter');
+    expect(find.text('In your church'), findsOneWidget);
+    expect(find.text('Peter Swai'), findsOneWidget);
+
+    await search(t, 'zzz');
+    expect(find.text('Nothing matches "zzz".'), findsOneWidget);
   });
 }

@@ -103,6 +103,8 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const DirectoryUnitScreen()),
       route(DirectoryMembersScreen.routeName, DirectoryMembersScreen.routePath,
           () => const DirectoryMembersScreen()),
+      route(DirectorySearchScreen.routeName, DirectorySearchScreen.routePath,
+          () => const DirectorySearchScreen()),
       route(DirectoryLeadersScreen.routeName, DirectoryLeadersScreen.routePath,
           () => const DirectoryLeadersScreen()),
       route(DirectoryPersonScreen.routeName, DirectoryPersonScreen.routePath,

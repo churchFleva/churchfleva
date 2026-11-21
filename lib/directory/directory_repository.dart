@@ -560,6 +560,73 @@ class DirectoryPerson {
   }
 }
 
+/// What the Directory's search box found (`directory_search`).
+@immutable
+class DirectorySearchResult {
+  const DirectorySearchResult({
+    this.query = '',
+    this.places = const [],
+    this.churches = const [],
+    this.leaders = const [],
+    this.members = const [],
+  });
+
+  final String query;
+
+  /// Levels above a church: (unit id, name, level, parent).
+  final List<(String, String, String, String)> places;
+
+  /// (unit id, name, town, parent, is my church).
+  final List<(String, String, String, String, bool)> churches;
+
+  /// Titled people: (person id, name, title, where, how many more titles).
+  final List<(String, String, String, String, int)> leaders;
+
+  /// People of the viewer's own church with no title: (person id, name).
+  final List<(String, String)> members;
+
+  bool get isEmpty =>
+      places.isEmpty && churches.isEmpty && leaders.isEmpty && members.isEmpty;
+
+  factory DirectorySearchResult.fromJson(Map<String, dynamic> j) =>
+      DirectorySearchResult(
+        query: j['query'] as String? ?? '',
+        places: [
+          for (final x in _maps(j['places']))
+            (
+              x['id'] as String,
+              x['name'] as String? ?? '',
+              x['level'] as String? ?? '',
+              x['parent'] as String? ?? ''
+            )
+        ],
+        churches: [
+          for (final x in _maps(j['churches']))
+            (
+              x['unit_id'] as String,
+              x['name'] as String? ?? '',
+              x['city'] as String? ?? '',
+              x['parent'] as String? ?? '',
+              x['is_mine'] == true
+            )
+        ],
+        leaders: [
+          for (final x in _maps(j['leaders']))
+            (
+              x['person_id'] as String,
+              x['name'] as String? ?? '',
+              x['title'] as String? ?? '',
+              x['unit'] as String? ?? '',
+              (x['more'] as num?)?.toInt() ?? 0
+            )
+        ],
+        members: [
+          for (final x in _maps(j['members']))
+            (x['person_id'] as String, x['name'] as String? ?? '')
+        ],
+      );
+}
+
 /// A leader of one kind somewhere in part of the tree
 /// (`directory_leaders`): "all pastors in a province".
 @immutable
@@ -619,6 +686,9 @@ abstract class DirectoryRepository {
   /// administrative).
   Future<List<DirectoryRoleHolder>> leadersOfKind(
       String unitId, String category);
+
+  /// Churches, places and people matching every word of [query].
+  Future<DirectorySearchResult> search(String query);
 }
 
 class SupabaseDirectoryRepository implements DirectoryRepository {
@@ -642,6 +712,11 @@ class SupabaseDirectoryRepository implements DirectoryRepository {
             'directory_members', {'p_church': churchId, 'p_search': search})))
           DirectoryMember.fromJson(m)
       ];
+
+  @override
+  Future<DirectorySearchResult> search(String query) async =>
+      DirectorySearchResult.fromJson(
+          _map(await _db.rpc('directory_search', {'p_query': query})));
 
   @override
   Future<List<DirectoryRoleHolder>> leadersOfKind(
@@ -933,6 +1008,65 @@ class SampleDirectoryRepository implements DirectoryRepository {
     final u = _units[unitId];
     if (u == null) throw const OnboardingException('not_found');
     return u;
+  }
+
+  @override
+  Future<DirectorySearchResult> search(String query) async {
+    await Future<void>.delayed(_delay);
+    final words = query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.join().length < 2) return DirectorySearchResult(query: query);
+    bool all(String text) => words.every(text.toLowerCase().contains);
+    final places = <(String, String, String, String)>[];
+    final churches = <(String, String, String, String, bool)>[];
+    final leaders = <String, (String, String, String, String, int)>{};
+    void walk(String id, String parent) {
+      final u = _units[id];
+      if (u != null) {
+        if (u.church == null && all(u.name)) {
+          places.add((u.id, u.name, u.level, parent));
+        }
+        for (final l in u.leaders) {
+          if (l.personId == null || !all('${l.name} ${l.title} ${u.name}')) {
+            continue;
+          }
+          final had = leaders[l.personId!];
+          leaders[l.personId!] = had == null
+              ? (l.personId!, l.name, l.title, u.name, 0)
+              : (had.$1, had.$2, had.$3, had.$4, had.$5 + 1);
+        }
+      }
+      for (final c in u?.children ?? const <DirectoryChild>[]) {
+        if (c.isChurch && all('${c.name} ${c.city}')) {
+          churches.add((c.id, c.name, c.city, u!.name, c.churchId == _boko));
+        }
+        walk(c.id, u!.name);
+      }
+    }
+
+    walk('u-national', '');
+    churches
+        .sort((a, b) => a.$5 == b.$5 ? a.$2.compareTo(b.$2) : (a.$5 ? -1 : 1));
+    final titled = {
+      for (final m in _members)
+        if (m.titles.isNotEmpty) m.personId
+    };
+    return DirectorySearchResult(
+      query: query,
+      places: places,
+      churches: churches,
+      leaders: leaders.values.toList()..sort((a, b) => a.$2.compareTo(b.$2)),
+      members: [
+        for (final m in _members)
+          if (!titled.contains(m.personId) &&
+              !leaders.containsKey(m.personId) &&
+              all(m.name))
+            (m.personId, m.name)
+      ],
+    );
   }
 
   @override

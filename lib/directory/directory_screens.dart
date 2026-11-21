@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,6 +22,7 @@ import '/routes/complete_profile_route.dart';
 import 'directory_repository.dart';
 
 part 'leaders_screen.dart';
+part 'search_screen.dart';
 part 'person_screen.dart';
 
 /// The Directory (docs/directory.md): your church's leaders and members,
@@ -88,6 +91,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         else if (home == null)
           const _Loading()
         else ...[
+          const _SearchEntry(),
+          const SizedBox(height: 14),
           SegmentedButton<_Tab>(
             showSelectedIcon: false,
             segments: [
