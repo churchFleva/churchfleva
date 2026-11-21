@@ -105,6 +105,21 @@ system admin's emergency tool). A pastor moving churches is a transfer too.
 
 Unverified members cannot be transferred. They must be verified first.
 
+### Escalation (in the app)
+
+Every transfer has `escalation_deadline`, 48 hours after it was made. The
+organisation's admins see **Transfers needing KLPT** in the Admin hub
+(`/organisation/transfers?domain=…`):
+
+- **Waiting too long**: pending past the deadline, with how many hours. They can accept it themselves.
+- **Declined**: declined in the last 30 days and not overridden, while the person is still a verified member of the church they were leaving. **Override** completes the move (`override_member_transfer`, organisation admins only) and records `domain_override`.
+
+Church admins see "overdue" on transfers in and out on the People screen.
+Functions: `organisation_transfers`, `override_member_transfer`; the move
+itself is `fn_complete_transfer`, shared with `decide_member_transfer`
+(`20261203090000_transfer_escalation.sql`). Server checks:
+`supabase/tests/transfer_escalation.sql`. Notifications wait for Messaging.
+
 ### Schema
 
 ```sql

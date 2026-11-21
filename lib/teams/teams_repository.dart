@@ -138,7 +138,13 @@ class TeamDetail {
     this.canLeave = false,
     this.mine = false,
     this.requested = false,
+    this.churchId,
+    this.zone,
   });
+
+  /// Cells: their church, and their zone: (id, name, leader).
+  final String? churchId;
+  final (String, String, String?)? zone;
 
   final TeamKind kind;
   final String id;
@@ -252,8 +258,96 @@ class TeamDetail {
       canLeave: j['can_leave'] == true,
       mine: j['mine'] == true,
       requested: j['requested'] == true,
+      churchId: j['church_id'] as String?,
+      zone: j['zone'] is Map
+          ? (
+              (j['zone'] as Map)['id'] as String,
+              (j['zone'] as Map)['name'] as String? ?? '',
+              (j['zone'] as Map)['leader'] as String?
+            )
+          : null,
     );
   }
+}
+
+/// A cell in a zone list.
+@immutable
+class ZoneCell {
+  const ZoneCell(
+      {required this.id,
+      required this.name,
+      this.leader,
+      this.members = 0,
+      this.schedule = ''});
+
+  final String id;
+  final String name;
+  final String? leader;
+  final int members;
+  final String schedule;
+
+  factory ZoneCell.fromJson(Map<String, dynamic> j) => ZoneCell(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        leader: j['leader'] as String?,
+        members: (j['members'] as num?)?.toInt() ?? 0,
+        schedule: j['schedule'] as String? ?? '',
+      );
+}
+
+/// A church's zone: a group of cells with a leader.
+@immutable
+class ZoneInfo {
+  const ZoneInfo({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.leader,
+    this.mine = false,
+    this.cells = const [],
+  });
+
+  final String id;
+  final String name;
+  final String description;
+
+  /// (person id, name).
+  final (String, String)? leader;
+
+  /// The caller leads it.
+  final bool mine;
+  final List<ZoneCell> cells;
+
+  factory ZoneInfo.fromJson(Map<String, dynamic> j) => ZoneInfo(
+        id: j['id'] as String,
+        name: j['name'] as String? ?? '',
+        description: j['description'] as String? ?? '',
+        leader: j['leader'] is Map
+            ? (
+                (j['leader'] as Map)['person_id'] as String,
+                (j['leader'] as Map)['name'] as String? ?? ''
+              )
+            : null,
+        mine: j['mine'] == true,
+        cells: [for (final c in _maps(j['cells'])) ZoneCell.fromJson(c)],
+      );
+}
+
+/// A church's zones and the cells in none (`church_zones`).
+@immutable
+class ChurchZones {
+  const ChurchZones(
+      {this.canManage = false, this.zones = const [], this.unzoned = const []});
+
+  final bool canManage;
+  final List<ZoneInfo> zones;
+  final List<ZoneCell> unzoned;
+
+  factory ChurchZones.fromJson(Map<String, dynamic> j) => ChurchZones(
+        canManage: j['can_manage'] == true,
+        zones: [for (final z in _maps(j['zones'])) ZoneInfo.fromJson(z)],
+        unzoned: [for (final c in _maps(j['unzoned'])) ZoneCell.fromJson(c)],
+      );
 }
 
 /// A team being created or edited.
@@ -365,6 +459,21 @@ abstract class TeamsRepository {
   Future<(bool, List<Ministry>)> ministries(String domainId);
   Future<void> saveMinistry(String domainId, Ministry ministry,
       {bool isNew = false});
+
+  /// A church's zones and the cells in none.
+  Future<ChurchZones> zones(String churchId);
+
+  /// Creates (no [zoneId]) or renames a zone. Returns its id.
+  Future<String> saveZone(String churchId, String? zoneId, String name,
+      {String description = ''});
+  Future<void> closeZone(String zoneId);
+  Future<void> setZoneLeader(String zoneId, String? personId);
+  Future<void> setCellZone(String cellId, String? zoneId);
+
+  /// Splits a cell: [members] and their new [leaderId] move to a new cell
+  /// [name] in the same zone. Returns the new cell's id.
+  Future<String> splitCell(
+      String cellId, String name, List<String> members, String leaderId);
 }
 
 class SupabaseTeamsRepository implements TeamsRepository {
@@ -452,6 +561,45 @@ class SupabaseTeamsRepository implements TeamsRepository {
   }
 
   @override
+  Future<ChurchZones> zones(String churchId) async => ChurchZones.fromJson(
+      _map(await _db.rpc('church_zones', {'p_church': churchId})));
+
+  @override
+  Future<String> saveZone(String churchId, String? zoneId, String name,
+          {String description = ''}) async =>
+      await _db.rpc<dynamic>('save_zone', {
+        'p_church': churchId,
+        'p': {
+          if (zoneId != null) 'id': zoneId,
+          'name': name,
+          'description': description
+        },
+      }) as String;
+
+  @override
+  Future<void> closeZone(String zoneId) =>
+      _db.rpc<dynamic>('close_zone', {'p_zone': zoneId});
+
+  @override
+  Future<void> setZoneLeader(String zoneId, String? personId) =>
+      _db.rpc<dynamic>(
+          'set_zone_leader', {'p_zone': zoneId, 'p_person': personId});
+
+  @override
+  Future<void> setCellZone(String cellId, String? zoneId) =>
+      _db.rpc<dynamic>('set_cell_zone', {'p_cell': cellId, 'p_zone': zoneId});
+
+  @override
+  Future<String> splitCell(String cellId, String name, List<String> members,
+          String leaderId) async =>
+      await _db.rpc<dynamic>('split_cell', {
+        'p_cell': cellId,
+        'p_name': name,
+        'p_members': members,
+        'p_leader': leaderId
+      }) as String;
+
+  @override
   Future<void> saveMinistry(String domainId, Ministry m,
           {bool isNew = false}) =>
       _db.rpc<dynamic>('save_ministry', {
@@ -487,6 +635,7 @@ class SampleTeamsRepository implements TeamsRepository {
 
   void reset() {
     _next = 0;
+    _resetZones();
     _ministries
       ..clear()
       ..addAll(const [
@@ -585,10 +734,17 @@ class SampleTeamsRepository implements TeamsRepository {
           place: 'Boko Basihaya',
           leader: ('p-neema', 'Neema Kileo'),
           memberCount: 4,
-          members: [],
+          members: [
+            ('p-neema', 'Neema Kileo', 'leader', false),
+            ('p-ruth', 'Ruth Mbwambo', 'member', false),
+            ('p-frank', 'Frank Mollel', 'member', false),
+            ('p-zawadi', 'Zawadi Mollel', 'member', false),
+          ],
           requests: [],
           canManage: true,
           canJoin: true,
+          churchId: 'c-boko',
+          zone: ('z-north', 'North', 'Daudi Swai'),
         ));
   }
 
@@ -642,6 +798,8 @@ class SampleTeamsRepository implements TeamsRepository {
         canLeave: (mine ?? t.mine) && (draft?.selfLeave ?? t.selfLeave),
         mine: mine ?? t.mine,
         requested: requested ?? t.requested,
+        churchId: t.churchId,
+        zone: t.zone,
       );
 
   @override
@@ -857,5 +1015,174 @@ class SampleTeamsRepository implements TeamsRepository {
         kind: m.kind,
         description: m.description);
     i < 0 || isNew ? _ministries.add(saved) : _ministries[i] = saved;
+  }
+
+  final List<ZoneInfo> _zones = [];
+  final List<ZoneCell> _unzoned = [];
+
+  void _resetZones() {
+    _zones
+      ..clear()
+      ..add(const ZoneInfo(
+        id: 'z-north',
+        name: 'North',
+        leader: ('p-daudi', 'Daudi Swai'),
+        cells: [
+          ZoneCell(
+              id: 'x-bethany',
+              name: 'Bethany',
+              leader: 'Neema Kileo',
+              members: 4,
+              schedule: 'Friday 17:30')
+        ],
+      ));
+    _unzoned
+      ..clear()
+      ..add(const ZoneCell(
+          id: 'x-morning',
+          name: 'Morning Star',
+          leader: 'Halima Juma',
+          members: 4,
+          schedule: 'Tuesday 18:00'));
+  }
+
+  @override
+  Future<ChurchZones> zones(String churchId) async {
+    await Future<void>.delayed(_delay);
+    if (_zones.isEmpty && _unzoned.isEmpty) _resetZones();
+    return ChurchZones(
+        canManage: true, zones: List.of(_zones), unzoned: List.of(_unzoned));
+  }
+
+  @override
+  Future<String> saveZone(String churchId, String? zoneId, String name,
+      {String description = ''}) async {
+    await Future<void>.delayed(_delay);
+    if (_zones.any(
+        (z) => z.id != zoneId && z.name.toLowerCase() == name.toLowerCase())) {
+      throw const OnboardingException('name_taken');
+    }
+    final i = _zones.indexWhere((z) => z.id == zoneId);
+    if (i < 0) {
+      final id = 'z-new${_next++}';
+      _zones.add(ZoneInfo(id: id, name: name, description: description));
+      return id;
+    }
+    final z = _zones[i];
+    _zones[i] = ZoneInfo(
+        id: z.id,
+        name: name,
+        description: description,
+        leader: z.leader,
+        cells: z.cells);
+    return z.id;
+  }
+
+  @override
+  Future<void> closeZone(String zoneId) async {
+    await Future<void>.delayed(_delay);
+    final z = _zones.firstWhere((z) => z.id == zoneId);
+    _unzoned.addAll(z.cells);
+    _zones.remove(z);
+  }
+
+  @override
+  Future<void> setZoneLeader(String zoneId, String? personId) async {
+    await Future<void>.delayed(_delay);
+    final i = _zones.indexWhere((z) => z.id == zoneId);
+    final z = _zones[i];
+    _zones[i] = ZoneInfo(
+        id: z.id,
+        name: z.name,
+        description: z.description,
+        cells: z.cells,
+        leader: personId == null
+            ? null
+            : (personId, personId == 'p-halima' ? 'Halima Juma' : 'Member'));
+  }
+
+  @override
+  Future<void> setCellZone(String cellId, String? zoneId) async {
+    await Future<void>.delayed(_delay);
+    ZoneCell? cell = _unzoned.where((c) => c.id == cellId).firstOrNull;
+    _unzoned.removeWhere((c) => c.id == cellId);
+    for (var i = 0; i < _zones.length; i++) {
+      final z = _zones[i];
+      final here = z.cells.where((c) => c.id == cellId).firstOrNull;
+      if (here != null) {
+        cell = here;
+        _zones[i] = ZoneInfo(
+            id: z.id,
+            name: z.name,
+            description: z.description,
+            leader: z.leader,
+            cells: [
+              for (final c in z.cells)
+                if (c.id != cellId) c
+            ]);
+      }
+    }
+    if (cell == null) return;
+    if (zoneId == null) {
+      _unzoned.add(cell);
+      return;
+    }
+    final i = _zones.indexWhere((z) => z.id == zoneId);
+    final z = _zones[i];
+    _zones[i] = ZoneInfo(
+        id: z.id,
+        name: z.name,
+        description: z.description,
+        leader: z.leader,
+        cells: [...z.cells, cell]);
+  }
+
+  @override
+  Future<String> splitCell(
+      String cellId, String name, List<String> members, String leaderId) async {
+    await Future<void>.delayed(_delay);
+    if (members.isEmpty) throw const OnboardingException('members_required');
+    if (!members.contains(leaderId))
+      throw const OnboardingException('leader_required');
+    final old = _get(cellId);
+    final id = 'x-new${_next++}';
+    final moved = [
+      for (final m in old.members ?? const <(String, String, String, bool)>[])
+        if (members.contains(m.$1)) m
+    ];
+    _teams[cellId] =
+        _with(old, memberCount: old.memberCount - moved.length, members: [
+      for (final m in old.members ?? const <(String, String, String, bool)>[])
+        if (!members.contains(m.$1)) m
+    ]);
+    _teams[id] = TeamDetail(
+      kind: TeamKind.cell,
+      id: id,
+      name: name,
+      unitId: old.unitId,
+      unitName: old.unitName,
+      level: old.level,
+      selfJoin: old.selfJoin,
+      approval: old.approval,
+      selfLeave: old.selfLeave,
+      leader: (
+        leaderId,
+        moved
+            .firstWhere((m) => m.$1 == leaderId,
+                orElse: () => (leaderId, 'Member', '', false))
+            .$2
+      ),
+      memberCount: moved.length,
+      members: [
+        for (final m in moved)
+          (m.$1, m.$2, m.$1 == leaderId ? 'leader' : 'member', m.$4)
+      ],
+      requests: const [],
+      canManage: true,
+      churchId: old.churchId,
+      zone: old.zone,
+    );
+    _unitOf[id] = _unitOf[cellId] ?? 'u-boko';
+    return id;
   }
 }

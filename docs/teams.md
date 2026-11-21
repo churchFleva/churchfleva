@@ -66,8 +66,30 @@ ministries** for organisation admins), and from every Directory page
 (**Teams**, and each team card). Directory pages above the church now list
 their departments and groups too.
 
+## Cells and zones
+
+A church groups its cells into zones (`zones`), each with a leader who looks
+after its cells. The church's admins add, rename and close zones (a closed
+zone's cells stay, in no zone), name zone leaders and move cells between
+zones. A zone's leader manages the cells in their zone like the church's
+admins do. A cell that has grown is split: a name, the members who move,
+and their leader; the new cell keeps the zone and the joining rules.
+
+Zone leaders are kept as terms (`team_officer_terms`, kind `zone`), so they
+appear in leadership history.
+
+| Screen | Route | Does |
+| --- | --- | --- |
+| Zones | `/church/zones?church=…` | Zones with their leaders and cells, cells in no zone, **New zone**, a zone's menu, and **Move** on each cell. |
+| Split a cell | `/cell/split?id=…` | Name, who moves, and their leader. |
+
+A cell's page shows its zone and, for managers, **Split this cell**.
+Functions: `church_zones`, `save_zone`, `close_zone`, `set_zone_leader`,
+`set_cell_zone`, `split_cell` (`20261204090000_cells_zones.sql`). Server
+checks: `supabase/tests/zones.sql`.
+
 ## Not yet
 
-- Committees, families and zones (next steps), and moving units in the tree.
+- Zone reports (attendance and growth by zone).
 - Team chat, announcements and events (Community and Chat).
 - Broadcasting to every team in a ministry, and ministry statistics.

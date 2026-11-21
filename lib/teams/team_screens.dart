@@ -9,6 +9,7 @@ import '/onboarding/l10n.dart';
 import '/onboarding/onboarding_flow.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
 import 'teams_repository.dart';
+import 'zones_screens.dart';
 
 String? _q(BuildContext context, String name) {
   try {
@@ -181,6 +182,16 @@ class _TeamsScreenState extends State<TeamsScreen> {
               child: Text(
                   tr(context, 'No teams here yet.', 'Bado hakuna timu hapa.'),
                   style: TextStyle(color: c.muted)),
+            ),
+          if (u.isChurch)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => context.pushNamed(ZonesScreen.routeName,
+                    queryParameters: {'church': u.churchId!}),
+                icon: const Icon(Icons.layers_outlined),
+                label: Text(tr(context, 'Cells by zone', 'Seli kwa kanda')),
+              ),
             ),
           for (final kind in TeamKind.values)
             if (u.teams.any((t) => t.kind == kind)) ...[
@@ -482,6 +493,34 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
                 ],
               ),
             ),
+          if (t.zone != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: InkWell(
+                onTap: t.churchId == null
+                    ? null
+                    : () => context.pushNamed(ZonesScreen.routeName,
+                        queryParameters: {'church': t.churchId!}),
+                child: Row(
+                  children: [
+                    Icon(Icons.layers_outlined, size: 18, color: c.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        [
+                          tr(context, 'Zone: ${t.zone!.$2}',
+                              'Kanda: ${t.zone!.$2}'),
+                          if (t.zone!.$3 != null)
+                            tr(context, 'led by ${t.zone!.$3}',
+                                'inaongozwa na ${t.zone!.$3}'),
+                        ].join(' · '),
+                        style: TextStyle(color: c.text, fontSize: 14),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 14),
           // The viewer's place in the team.
           if (t.mine)
@@ -550,10 +589,12 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              onPressed: () => context.pushNamed(LeadershipHistoryScreen.routeName,
+              onPressed: () => context.pushNamed(
+                  LeadershipHistoryScreen.routeName,
                   queryParameters: {'kind': t.kind.name, 'team': t.id}),
               icon: const Icon(Icons.history_rounded, size: 18),
-              label: Text(tr(context, 'Leadership history', 'Historia ya uongozi')),
+              label: Text(
+                  tr(context, 'Leadership history', 'Historia ya uongozi')),
             ),
           ),
           if (t.leader == null && t.officers.isEmpty)
@@ -618,6 +659,21 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
               style: TextStyle(color: c.muted, fontSize: 13.5),
             ),
             const SizedBox(height: 16),
+            if (t.kind == TeamKind.cell && t.memberCount > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          await context.pushNamed(SplitCellScreen.routeName,
+                              queryParameters: {'id': t.id});
+                          if (mounted) _load();
+                        },
+                  icon: const Icon(Icons.call_split_rounded),
+                  label: Text(tr(context, 'Split this cell', 'Gawa seli hii')),
+                ),
+              ),
             OutlinedButton.icon(
               onPressed: _busy ? null : _close,
               icon: const Icon(Icons.archive_outlined),

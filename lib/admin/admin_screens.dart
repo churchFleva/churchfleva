@@ -16,6 +16,11 @@ import 'admin_repository.dart';
 import 'church_people_screen.dart';
 import '/leadership/leadership_screens.dart';
 import '/teams/team_screens.dart';
+import '/members/household_screens.dart';
+import '/structure/structure_screens.dart';
+import '/committees/committee_screens.dart';
+import '/members/member_screens.dart';
+import '/members/members_repository.dart';
 
 /// Home → Admin panel: what this person may manage (docs/modules.md, "Admin
 /// tools"). Church admins see their church's modules; organisation admins
@@ -39,6 +44,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
   AdminRoles? _roles;
   int? _toVerify;
   int? _peopleWaiting;
+  int? _transfersWaiting;
 
   @override
   void initState() {
@@ -54,6 +60,15 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     if (roles.verifies) {
       final pending = await runGuarded(context, repo.pendingChurches);
       if (mounted) setState(() => _toVerify = pending?.length);
+    }
+    if (roles.organisations.isNotEmpty && mounted) {
+      final t = await runGuarded(
+          context,
+          () => MembersRepository.instance
+              .organisationTransfers(roles.organisations.first.$1));
+      if (mounted)
+        setState(() =>
+            _transfersWaiting = t == null ? null : t.$1.length + t.$2.length);
     }
     final church = OnboardingSession.instance.church?.id ??
         (roles.churchIds.isEmpty ? null : roles.churchIds.first);
@@ -113,6 +128,22 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
                 _load();
               },
             ),
+          if (ownChurch)
+            _HubRow(
+              icon: Icons.groups_2_outlined,
+              title: tr(context, 'Committees', 'Kamati'),
+              subtitle: tr(context, 'Officers, members and their history',
+                  'Viongozi, wajumbe na historia yao'),
+              onTap: () => context.pushNamed(CommitteesScreen.routeName),
+            ),
+          if (ownChurch)
+            _HubRow(
+              icon: Icons.family_restroom_rounded,
+              title: tr(context, 'Households', 'Familia'),
+              subtitle: tr(context, 'Families, their heads and relatives',
+                  'Familia, wakuu wake na ndugu'),
+              onTap: () => context.pushNamed(HouseholdsScreen.routeName),
+            ),
           if (roles.verifies)
             _HubRow(
               icon: Icons.verified_outlined,
@@ -137,13 +168,50 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             _HubRow(
               icon: Icons.diversity_3_outlined,
               title: tr(context, 'Teams', 'Timu'),
-              subtitle: tr(context, 'Departments, groups and cells', 'Idara, vikundi na seli'),
+              subtitle: tr(context, 'Departments, groups and cells',
+                  'Idara, vikundi na seli'),
               onTap: () => context.pushNamed(TeamsScreen.routeName),
             ),
           for (final (id, name) in roles.organisations)
             _HubRow(
+              icon: Icons.swap_horiz_rounded,
+              title: tr(context, 'Transfers needing $name',
+                  'Uhamisho unaosubiri $name'),
+              subtitle: (_transfersWaiting ?? 0) == 0
+                  ? tr(context, 'Overdue and declined transfers',
+                      'Uhamisho uliochelewa na uliokataliwa')
+                  : tr(context, '$_transfersWaiting need you',
+                      '$_transfersWaiting zinakusubiri'),
+              badge: _transfersWaiting ?? 0,
+              onTap: () async {
+                await context.pushNamed(OrganisationTransfersScreen.routeName,
+                    queryParameters: {'domain': id, 'name': name});
+                _load();
+              },
+            ),
+          for (final (id, name) in roles.organisations)
+            _HubRow(
+              icon: Icons.lan_outlined,
+              title: tr(context, '$name structure', 'Muundo wa $name'),
+              subtitle: tr(context, 'Levels, units, and where each church sits',
+                  'Ngazi, vitengo, na mahali kila kanisa lilipo'),
+              onTap: () => context.pushNamed(StructureScreen.routeName,
+                  queryParameters: {'domain': id, 'name': name}),
+            ),
+          for (final (id, name, domain) in roles.units)
+            _HubRow(
+              icon: Icons.lan_outlined,
+              title: name,
+              subtitle: tr(context, 'Its units and churches',
+                  'Vitengo na makanisa yake'),
+              onTap: () => context.pushNamed(StructureScreen.routeName,
+                  queryParameters: {'domain': domain, 'unit': id}),
+            ),
+          for (final (id, name) in roles.organisations)
+            _HubRow(
               icon: Icons.hub_outlined,
-              title: tr(context, '$name teams and ministries', 'Timu na huduma za $name'),
+              title: tr(context, '$name teams and ministries',
+                  'Timu na huduma za $name'),
               subtitle: tr(context, 'Departments and groups at every level',
                   'Idara na vikundi katika kila ngazi'),
               onTap: () => context.pushNamed(TeamsScreen.routeName,
@@ -165,7 +233,9 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             _HubRow(
               icon: Icons.badge_outlined,
               title: tr(context, 'Leadership', 'Uongozi'),
-              subtitle: tr(context, 'Pastors, elders, officers and team leaders',
+              subtitle: tr(
+                  context,
+                  'Pastors, elders, officers and team leaders',
                   'Wachungaji, wazee, maafisa na viongozi wa timu'),
               onTap: () => context.pushNamed(LeadershipScreen.routeName),
             ),
@@ -173,7 +243,9 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             _HubRow(
               icon: Icons.account_tree_outlined,
               title: tr(context, '$name leadership', 'Uongozi wa $name'),
-              subtitle: tr(context, 'Bishops, officers and titles at every level',
+              subtitle: tr(
+                  context,
+                  'Bishops, officers and titles at every level',
                   'Maaskofu, maafisa na vyeo katika kila ngazi'),
               onTap: () => context.pushNamed(LeadershipScreen.routeName,
                   queryParameters: {'domain': id}),
@@ -182,8 +254,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             _HubRow(
               icon: Icons.manage_accounts_outlined,
               title: tr(context, '$name admins', 'Wasimamizi wa $name'),
-              subtitle: tr(context, 'Who manages $name',
-                  'Wanaosimamia $name'),
+              subtitle: tr(context, 'Who manages $name', 'Wanaosimamia $name'),
               onTap: () => context.pushNamed(
                 OrganisationAdminsScreen.routeName,
                 queryParameters: {'domain': id, 'name': name},

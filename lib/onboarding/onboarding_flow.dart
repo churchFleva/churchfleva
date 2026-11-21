@@ -82,8 +82,8 @@ String friendlyError(BuildContext context, Object error) {
         context,
         "They don't sign in to the app yet, so they can't be an admin.",
         'Bado hawaingii kwenye programu, hivyo hawawezi kuwa msimamizi.'),
-    'not_pending' => tr(context, 'Someone has already decided this.',
-        'Mtu ameshaamua hili.'),
+    'not_pending' =>
+      tr(context, 'Someone has already decided this.', 'Mtu ameshaamua hili.'),
     'title_not_here' => tr(context, "That title can't be given here.",
         'Cheo hicho hakiwezi kutolewa hapa.'),
     'person_not_eligible' => tr(
@@ -96,9 +96,12 @@ String friendlyError(BuildContext context, Object error) {
         context,
         'Only officer titles can go to someone without an account.',
         'Vyeo vya maafisa pekee vinaweza kupewa mtu asiye na akaunti.'),
-    'name_required' => tr(context, 'Please enter their name.', 'Tafadhali andika jina lao.'),
-    'person_required' => tr(context, 'Choose someone first.', 'Chagua mtu kwanza.'),
-    'not_current' => tr(context, 'That term has already ended.', 'Muda huo umeshaisha.'),
+    'name_required' =>
+      tr(context, 'Please enter their name.', 'Tafadhali andika jina lao.'),
+    'person_required' =>
+      tr(context, 'Choose someone first.', 'Chagua mtu kwanza.'),
+    'not_current' =>
+      tr(context, 'That term has already ended.', 'Muda huo umeshaisha.'),
     'title_exists' => tr(context, 'There is already a title with that name.',
         'Tayari kuna cheo chenye jina hilo.'),
     'title_in_use' => tr(
@@ -106,32 +109,81 @@ String friendlyError(BuildContext context, Object error) {
         'Someone holds this title. End their term before removing it.',
         'Kuna anayeshikilia cheo hiki. Maliza muda wake kabla ya kukiondoa.'),
     'category_required' => tr(context, 'Choose a category.', 'Chagua kundi.'),
-    'not_for_cells' => tr(context, 'A cell has a leader only.', 'Seli ina kiongozi tu.'),
-    'possible_duplicate' => tr(context, 'Someone like this is already a member.',
+    'not_for_cells' =>
+      tr(context, 'A cell has a leader only.', 'Seli ina kiongozi tu.'),
+    'possible_duplicate' => tr(
+        context,
+        'Someone like this is already a member.',
         'Tayari kuna mshirika kama huyu.'),
     'owns_profile' => tr(context, 'They keep their own profile in the app.',
         'Wanasasisha wasifu wao wenyewe kwenye programu.'),
-    'team_leader' => tr(context, 'They lead this team. Make someone else its leader first.',
+    'team_leader' => tr(
+        context,
+        'They lead this team. Make someone else its leader first.',
         'Wao ni kiongozi wa timu hii. Weka kiongozi mwingine kwanza.'),
-    'relationship_required' => tr(context, 'Choose how they are related.', 'Chagua uhusiano wao.'),
-    'status_required' || 'not_suspended' => tr(context, "That change isn't possible for this member.",
+    'relationship_required' =>
+      tr(context, 'Choose how they are related.', 'Chagua uhusiano wao.'),
+    'status_required' || 'not_suspended' => tr(
+        context,
+        "That change isn't possible for this member.",
         'Mabadiliko hayo hayawezekani kwa mshirika huyu.'),
     'not_yourself' => tr(context, "You can't change your own membership here.",
         'Huwezi kubadilisha ushirika wako mwenyewe hapa.'),
     'is_admin' => tr(context, 'They are an admin. Remove them as admin first.',
         'Wao ni msimamizi. Waondoe kwenye usimamizi kwanza.'),
-    'reason_required' => tr(context, 'Please give a reason.', 'Tafadhali toa sababu.'),
+    'reason_required' =>
+      tr(context, 'Please give a reason.', 'Tafadhali toa sababu.'),
     'join_closed' => tr(context, "This team's leaders add its members.",
         'Viongozi wa timu hii huongeza washirika wake.'),
-    'leave_not_allowed' => tr(context, "This team's leaders take members out. Ask one of them.",
+    'leave_not_allowed' => tr(
+        context,
+        "This team's leaders take members out. Ask one of them.",
         'Viongozi wa timu hii huwatoa washirika. Muulize mmoja wao.'),
-    'cells_in_churches' => tr(context, 'A cell belongs to a church.', 'Seli ni ya kanisa.'),
-    'name_taken' => tr(context, 'That name is already used here.', 'Jina hilo tayari linatumika hapa.'),
-    'transfer_pending' => tr(context, 'They are already being moved to another church.',
+    'cells_in_churches' =>
+      tr(context, 'A cell belongs to a church.', 'Seli ni ya kanisa.'),
+    'name_taken' => tr(context, 'That name is already used here.',
+        'Jina hilo tayari linatumika hapa.'),
+    'members_required' =>
+      tr(context, 'Choose who moves.', 'Chagua wanaohamia.'),
+    'not_in_cell' => tr(
+        context,
+        'Only members of this cell, other than its leader, can move.',
+        'Washirika wa seli hii pekee, isipokuwa kiongozi wake, wanaweza kuhamia.'),
+    'leader_required' => tr(context, 'Choose their leader from those who move.',
+        'Chagua kiongozi wao kati ya wanaohamia.'),
+    'committee_closed' => tr(
+        context,
+        'This committee is closed. Reopen it first.',
+        'Kamati hii imefungwa. Ifungue tena kwanza.'),
+    'church_level' => tr(
+        context,
+        'Churches are added through a church request, not here.',
+        'Makanisa yanaongezwa kwa ombi la kanisa, si hapa.'),
+    'no_level_below' => tr(context, 'There is no level below this one.',
+        'Hakuna ngazi chini ya hii.'),
+    'has_units' => tr(context, 'Move or close what is below it first.',
+        'Hamisha au funga vilivyo chini yake kwanza.'),
+    'is_church' => tr(context, "A church can't be closed here.",
+        'Kanisa haliwezi kufungwa hapa.'),
+    'wrong_level' => tr(
+        context,
+        'It can only move under a unit at the level above it.',
+        'Linaweza kuhamia chini ya ngazi iliyo juu yake tu.'),
+    'unit_closed' =>
+      tr(context, 'That unit is closed.', 'Ngazi hiyo imefungwa.'),
+    'not_declined' => tr(context, 'Only a declined transfer can be overridden.',
+        'Uhamisho uliokataliwa pekee unaweza kubatilishwa.'),
+    'transfer_pending' => tr(
+        context,
+        'They are already being moved to another church.',
         'Tayari wanahamishwa kwenda kanisa jingine.'),
-    'reason_too_short' => tr(context, 'Please give a reason of at least 10 characters.',
+    'reason_too_short' => tr(
+        context,
+        'Please give a reason of at least 10 characters.',
         'Tafadhali toa sababu ya angalau herufi 10.'),
-    'church_not_allowed' => tr(context, 'They can only move to another church in your organisation.',
+    'church_not_allowed' => tr(
+        context,
+        'They can only move to another church in your organisation.',
         'Wanaweza kuhamia kanisa jingine la shirika lenu tu.'),
     'login_already_linked' || 'record_already_linked' => tr(
         context,

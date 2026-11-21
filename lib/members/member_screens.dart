@@ -7,6 +7,7 @@ import '/onboarding/onboarding_flow.dart';
 import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_session.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
+import 'household_screens.dart';
 import 'members_repository.dart';
 
 String _churchFromRoute(BuildContext context) {
@@ -46,13 +47,45 @@ String _date(DateTime d) {
   return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
-String _relationshipName(BuildContext context, String r) => switch (r) {
+String _relationshipName(BuildContext context, String r) =>
+    relationshipName(context, r);
+
+/// How someone is related to their household.
+String relationshipName(BuildContext context, String r) => switch (r) {
       'head' => tr(context, 'Head', 'Kiongozi wa familia'),
       'spouse' => tr(context, 'Spouse', 'Mwenzi'),
+      'husband' => tr(context, 'Husband', 'Mume'),
+      'wife' => tr(context, 'Wife', 'Mke'),
       'child' => tr(context, 'Child', 'Mtoto'),
+      'son' => tr(context, 'Son', 'Mwana'),
+      'daughter' => tr(context, 'Daughter', 'Binti'),
       'parent' => tr(context, 'Parent', 'Mzazi'),
+      'father' => tr(context, 'Father', 'Baba'),
+      'mother' => tr(context, 'Mother', 'Mama'),
+      'guardian' => tr(context, 'Guardian', 'Mlezi'),
+      'grandparent' => tr(context, 'Grandparent', 'Babu au bibi'),
+      'grandchild' => tr(context, 'Grandchild', 'Mjukuu'),
+      'brother' => tr(context, 'Brother', 'Kaka'),
+      'sister' => tr(context, 'Sister', 'Dada'),
       _ => tr(context, 'Other', 'Mwingine'),
     };
+
+/// Every relationship, in the order they're offered.
+const householdRelationships = [
+  'head',
+  'husband',
+  'wife',
+  'son',
+  'daughter',
+  'father',
+  'mother',
+  'guardian',
+  'grandparent',
+  'grandchild',
+  'brother',
+  'sister',
+  'other',
+];
 
 /// One member, for the church's admins (?person=…&church=…): details,
 /// teams, family, status and transfer (docs/membership.md).
@@ -375,7 +408,8 @@ class _MemberScreenState extends State<MemberScreen> {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              onPressed: () => context.pushNamed(DirectoryPersonScreen.routeName,
+              onPressed: () => context.pushNamed(
+                  DirectoryPersonScreen.routeName,
                   queryParameters: {'id': m.personId}),
               icon: const Icon(Icons.account_circle_outlined, size: 18),
               label: Text(tr(context, 'View profile', 'Ona wasifu')),
@@ -473,6 +507,19 @@ class _MemberScreenState extends State<MemberScreen> {
             Wrap(
               spacing: 4,
               children: [
+                if (m.family != null)
+                  TextButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await context.pushNamed(HouseholdScreen.routeName,
+                                queryParameters: {'id': m.family!.id});
+                            _load();
+                          },
+                    icon: const Icon(Icons.family_restroom_rounded, size: 18),
+                    label:
+                        Text(tr(context, 'Open household', 'Fungua familia')),
+                  ),
                 TextButton(
                   onPressed: busy ? null : _family,
                   child: Text(m.family == null
@@ -1164,6 +1211,231 @@ class _Line extends StatelessWidget {
           Text(value, style: TextStyle(color: c.text, fontSize: 14.5)),
         ],
       ),
+    );
+  }
+}
+
+/// Transfers needing the organisation's admins (?domain=…&name=…): those
+/// waiting more than 48 hours, which they can accept or decline, and
+/// declines they can override (docs/membership.md, "Member transfer").
+class OrganisationTransfersScreen extends StatefulWidget {
+  const OrganisationTransfersScreen({super.key});
+
+  static const routeName = 'organisationTransfers';
+  static const routePath = '/organisation/transfers';
+
+  @override
+  State<OrganisationTransfersScreen> createState() =>
+      _OrganisationTransfersScreenState();
+}
+
+class _OrganisationTransfersScreenState
+    extends State<OrganisationTransfersScreen> {
+  final _repo = MembersRepository.instance;
+  late String _domain;
+  String _name = '';
+  (List<OrgTransfer>, List<OrgTransfer>)? _data;
+  final Set<String> _busy = {};
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _domain = _param(context, 'domain') ?? 'preview';
+    _name = _param(context, 'name') ?? '';
+    _load();
+  }
+
+  Future<void> _load() async {
+    final d =
+        await runGuarded(context, () => _repo.organisationTransfers(_domain));
+    if (mounted)
+      setState(
+          () => _data = d ?? (const <OrgTransfer>[], const <OrgTransfer>[]));
+  }
+
+  void _say(String en, String sw) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(tr(context, en, sw))));
+
+  Future<void> _act(
+      String id, Future<void> Function() action, String en, String sw) async {
+    setState(() => _busy.add(id));
+    final ok = await runGuarded(context, () async {
+      await action();
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => _busy.remove(id));
+    if (ok == true) {
+      _say(en, sw);
+      _load();
+    }
+  }
+
+  Future<String?> _reason(String title, String label) async {
+    final ctrl = TextEditingController();
+    final r = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+            controller: ctrl,
+            maxLines: 2,
+            decoration: InputDecoration(labelText: label)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr(context, 'Cancel', 'Ghairi'))),
+          FilledButton(
+              onPressed: () => Navigator.of(context).pop(ctrl.text.trim()),
+              child: Text(tr(context, 'Continue', 'Endelea'))),
+        ],
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => ctrl.dispose());
+    return r;
+  }
+
+  Widget _card(OrgTransfer t, List<Widget> actions, {String? extra}) {
+    final c = OnbColors.of(context);
+    final busy = _busy.contains(t.id);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t.name,
+              style: TextStyle(
+                  color: c.text, fontSize: 16, fontWeight: FontWeight.w700)),
+          Text('${t.from} → ${t.to}',
+              style: TextStyle(color: c.muted, fontSize: 13.5)),
+          if (t.reason.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('"${t.reason}"',
+                  style: TextStyle(color: c.text, fontSize: 14)),
+            ),
+          if (extra != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child:
+                  Text(extra, style: TextStyle(color: c.warn, fontSize: 13.5)),
+            ),
+          const SizedBox(height: 10),
+          if (busy)
+            const LinearProgressIndicator()
+          else
+            Wrap(spacing: 10, runSpacing: 8, children: actions),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    final c = OnbColors.of(context);
+    final org =
+        _name.isEmpty ? tr(context, 'the organisation', 'shirika') : _name;
+    return OnboardingScaffold(
+      onBack: () => context.safePop(),
+      title: tr(context, 'Transfers needing you', 'Uhamisho unaokusubiri'),
+      subtitle: tr(
+          context,
+          'A church has 48 hours to accept a member moving to it. After that, the admins of $org can decide. They can also override a decline.',
+          'Kanisa lina saa 48 kukubali mshirika anayehamia. Baada ya hapo, wasimamizi wa $org wanaweza kuamua. Wanaweza pia kubatilisha kukataa.'),
+      children: [
+        if (d == null)
+          const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()))
+        else ...[
+          if (d.$1.isEmpty && d.$2.isEmpty)
+            InfoBanner(
+                text: tr(
+                    context, 'Nothing needs you.', 'Hakuna kinachokusubiri.')),
+          if (d.$1.isNotEmpty) ...[
+            _Section(tr(context, 'Waiting more than 48 hours',
+                'Zimesubiri zaidi ya saa 48')),
+            for (final t in d.$1)
+              _card(
+                  t,
+                  [
+                    FilledButton(
+                      onPressed: () => _act(
+                          t.id,
+                          () => _repo.decideTransfer(t.id, true),
+                          '${t.name} is now a member of ${t.to}.',
+                          '${t.name} sasa ni mshirika wa ${t.to}.'),
+                      child: Text(tr(context, 'Accept', 'Kubali')),
+                    ),
+                    OutlinedButton(
+                      onPressed: () async {
+                        final why = await _reason(
+                            tr(context, 'Decline this transfer?',
+                                'Kataa uhamisho huu?'),
+                            tr(context, 'Reason (both churches see it)',
+                                'Sababu (makanisa yote yanaiona)'));
+                        if (why == null || !mounted) return;
+                        await _act(
+                            t.id,
+                            () =>
+                                _repo.decideTransfer(t.id, false, reason: why),
+                            'Declined.',
+                            'Imekataliwa.');
+                      },
+                      child: Text(tr(context, 'Decline', 'Kataa')),
+                    ),
+                  ],
+                  extra: tr(context, 'Waiting ${t.hours ~/ 24} days',
+                      'Inasubiri siku ${t.hours ~/ 24}')),
+          ],
+          if (d.$2.isNotEmpty) ...[
+            _Section(tr(context, 'Declined', 'Zilizokataliwa')),
+            for (final t in d.$2)
+              _card(
+                  t,
+                  [
+                    FilledButton.tonal(
+                      onPressed: () async {
+                        final note = await _reason(
+                            tr(context, 'Override and move ${t.name}?',
+                                'Batilisha na umhamishe ${t.name}?'),
+                            tr(context, 'Why (optional)',
+                                'Kwa nini (si lazima)'));
+                        if (note == null || !mounted) return;
+                        await _act(
+                            t.id,
+                            () => _repo.overrideTransfer(t.id,
+                                note: note.isEmpty ? null : note),
+                            '${t.name} is now a member of ${t.to}.',
+                            '${t.name} sasa ni mshirika wa ${t.to}.');
+                      },
+                      child: Text(tr(context, 'Override', 'Batilisha')),
+                    ),
+                  ],
+                  extra: t.declineReason.isEmpty
+                      ? null
+                      : '${t.to}: "${t.declineReason}"'),
+          ],
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+                tr(context, 'Every decision is in the audit log.',
+                    'Kila uamuzi uko kwenye kumbukumbu.'),
+                style: TextStyle(color: c.muted, fontSize: 12.5)),
+          ),
+        ],
+      ],
     );
   }
 }

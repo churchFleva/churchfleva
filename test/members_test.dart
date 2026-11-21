@@ -31,17 +31,25 @@ void main() {
         GoRoute(name: name, path: path, builder: (_, __) => w);
     final router = GoRouter(initialLocation: start, routes: [
       r(MemberScreen.routeName, MemberScreen.routePath, const MemberScreen()),
-      r(MemberFormScreen.routeName, MemberFormScreen.routePath, const MemberFormScreen()),
-      r(PrivacyScreen.routeName, PrivacyScreen.routePath, const PrivacyScreen()),
+      r(MemberFormScreen.routeName, MemberFormScreen.routePath,
+          const MemberFormScreen()),
+      r(PrivacyScreen.routeName, PrivacyScreen.routePath,
+          const PrivacyScreen()),
+      r(
+          OrganisationTransfersScreen.routeName,
+          OrganisationTransfersScreen.routePath,
+          const OrganisationTransfersScreen()),
     ]);
-    await t.pumpWidget(MaterialApp.router(theme: AppTheme.light, routerConfig: router));
+    await t.pumpWidget(
+        MaterialApp.router(theme: AppTheme.light, routerConfig: router));
     await settle(t);
   }
 
   Future<void> tap(WidgetTester t, Finder f) async {
     // Lists build only what is on screen: scroll to it first.
     if (f.evaluate().isEmpty) {
-      await t.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+      await t.scrollUntilVisible(f, 200,
+          scrollable: find.byType(Scrollable).first);
     }
     await t.ensureVisible(f.first);
     await t.pumpAndSettle();
@@ -119,14 +127,16 @@ void main() {
     await show(t, grace);
     await tap(t, find.text('Unverify'));
     await tap(t, find.widgetWithText(FilledButton, 'Unverify'));
-    expect(find.text('Grace Anna Mollel is waiting to be verified again.'), findsOneWidget);
+    expect(find.text('Grace Anna Mollel is waiting to be verified again.'),
+        findsOneWidget);
   });
 
   testWidgets('transfer to another church, then cancel', (t) async {
     await show(t, grace);
     await tap(t, find.text('Transfer'));
     await tap(t, find.text('KLPT Kinondoni'));
-    await t.enterText(find.byType(TextField).last, 'Moving to Kinondoni for work');
+    await t.enterText(
+        find.byType(TextField).last, 'Moving to Kinondoni for work');
     await tap(t, find.text('Continue'));
     expect(find.text('Sent to KLPT Kinondoni.'), findsOneWidget);
     // The pending transfer shows at the top of the page.
@@ -149,5 +159,24 @@ void main() {
     await tap(t, find.text('My church').first);
     await tap(t, find.text('Only me').last);
     expect(find.text('Only me'), findsOneWidget);
+  });
+
+  testWidgets(
+      'the organisation accepts an overdue transfer and overrides a decline',
+      (t) async {
+    await show(
+        t, '${OrganisationTransfersScreen.routePath}?domain=preview&name=KLPT');
+    expect(find.text('Waiting more than 48 hours'), findsOneWidget);
+    expect(find.text('Waiting 3 days'), findsOneWidget);
+    await tap(t, find.text('Accept'));
+    expect(find.text('Halima Juma is now a member of KLPT Kibaha.'),
+        findsOneWidget);
+
+    expect(find.textContaining('We have no space this month'), findsOneWidget);
+    await tap(t, find.text('Override'));
+    await tap(t, find.text('Continue'));
+    expect(find.text('Peter Swai is now a member of KLPT Mbezi Beach.'),
+        findsOneWidget);
+    expect(find.text('Nothing needs you.'), findsOneWidget);
   });
 }

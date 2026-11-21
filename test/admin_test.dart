@@ -38,7 +38,8 @@ void main() {
     GoRoute r(String name, String path, Widget w) =>
         GoRoute(name: name, path: path, builder: (_, __) => w);
     final router = GoRouter(initialLocation: start, routes: [
-      r(AdminHubScreen.routeName, AdminHubScreen.routePath, const AdminHubScreen()),
+      r(AdminHubScreen.routeName, AdminHubScreen.routePath,
+          const AdminHubScreen()),
       r(VerifyChurchesScreen.routeName, VerifyChurchesScreen.routePath,
           const VerifyChurchesScreen()),
       r(TeamScreen.routeName, TeamScreen.routePath, const TeamScreen()),
@@ -50,10 +51,13 @@ void main() {
           const ChurchPeopleScreen()),
       r(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
           const ChurchModulesScreen()),
-      r(OrganisationModulesScreen.routeName, OrganisationModulesScreen.routePath,
+      r(
+          OrganisationModulesScreen.routeName,
+          OrganisationModulesScreen.routePath,
           const OrganisationModulesScreen()),
     ]);
-    await t.pumpWidget(MaterialApp.router(theme: AppTheme.light, routerConfig: router));
+    await t.pumpWidget(
+        MaterialApp.router(theme: AppTheme.light, routerConfig: router));
     await settle(t);
   }
 
@@ -94,12 +98,15 @@ void main() {
     // Two churches to verify; one to join, one claim and one transfer.
     expect(find.text('2 waiting'), findsOneWidget);
     expect(find.text('3 waiting'), findsOneWidget);
-    expect(find.text('Settings for all KLPT churches'), findsOneWidget);
     // Further down the hub.
     for (final row in [
-      'Leadership',
+      'Committees',
+      'Households',
       'Teams',
+      'KLPT structure',
       'KLPT teams and ministries',
+      'Settings for all KLPT churches',
+      'Leadership',
       'KLPT leadership',
       'KLPT admins',
       'Organisations',
@@ -110,6 +117,9 @@ void main() {
       expect(find.text(row), findsOneWidget, reason: row);
     }
 
+    await t.scrollUntilVisible(
+        find.text('Settings for all KLPT churches'), -200,
+        scrollable: find.byType(Scrollable).first);
     await tap(t, find.text('Settings for all KLPT churches'));
     expect(find.text('KLPT churches'), findsOneWidget);
   });
@@ -191,12 +201,12 @@ void main() {
     await tap(t, find.widgetWithText(FilledButton, 'Remove'));
     // Back on the hub.
     expect(find.byType(AdminHubScreen), findsOneWidget);
-    expect(find.text('Anna Mushi is no longer an admin of KLPT.'),
-        findsOneWidget);
+    expect(
+        find.text('Anna Mushi is no longer an admin of KLPT.'), findsOneWidget);
   });
 
-  Future<void> scrollTo(WidgetTester t, Finder f) => t.scrollUntilVisible(
-      f, 200, scrollable: find.byType(Scrollable).first);
+  Future<void> scrollTo(WidgetTester t, Finder f) =>
+      t.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
 
   testWidgets('a church admin approves a family and a claim', (t) async {
     await show(t, ChurchPeopleScreen.routePath);
@@ -218,15 +228,18 @@ void main() {
     // A member moving here from another KLPT church.
     expect(find.text('From KLPT Kinondoni'), findsOneWidget);
     await tap(t, find.text('Accept'));
-    expect(find.text('Esther Wambura Njau is now a member here.'), findsOneWidget);
+    expect(
+        find.text('Esther Wambura Njau is now a member here.'), findsOneWidget);
     expect(find.text('Nobody is waiting.'), findsOneWidget);
   });
 
   testWidgets('declining a request asks for a reason', (t) async {
     await show(t, ChurchPeopleScreen.routePath);
     // The Decline button on Juma's card (Esther, moving here, is above it).
-    final jumaCard = find.ancestor(
-        of: find.text('With: Neema Mrema'), matching: find.byType(Column)).first;
+    final jumaCard = find
+        .ancestor(
+            of: find.text('With: Neema Mrema'), matching: find.byType(Column))
+        .first;
     await tap(t, find.descendant(of: jumaCard, matching: find.text('Decline')));
     expect(find.text('Decline Juma Mrema?'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'Please come and see the pastor');

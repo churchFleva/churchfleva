@@ -37,7 +37,9 @@ Until the product owner settles an item there, follow the rule above.
 | [messaging.md](messaging.md) | Chat types, E2E encryption, key management |
 | [app-flow.md](app-flow.md) | Navigation, screens, home, directory, community, chat, edge states, key workflows |
 | [profile.md](profile.md) | The social-style profile: header, About, Leadership and Church, and which privacy setting covers each detail |
-| [teams.md](teams.md) | Departments, groups and cells at every level, ministries across levels, joining and leaving |
+| [teams.md](teams.md) | Departments, groups and cells at every level, ministries across levels, joining and leaving, cells and zones |
+| [households.md](households.md) | A church's register of households: heads, relationships, relatives who aren't members, guardians |
+| [committees.md](committees.md) | Committees at any unit: titled seats appointed by the unit's admins, and their history |
 | [directory.md](directory.md) | The Directory: leaders, members, churches and profiles, and who sees what |
 | [billing.md](billing.md) | Church subscriptions, trial, grace, pricing, evMark, billing gates |
 | [architecture.md](architecture.md) | Tech stack, offline-first, performance targets, multi-tenancy, feature flags, scaling |

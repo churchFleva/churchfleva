@@ -186,17 +186,30 @@ parent_church_id uuid FK → churches       (nullable)
 inherit_content  jsonb                    -- {sermons:true, news:true, ...}
 ```
 
-## Level re-parenting
+## Managing the tree
 
-Denominations reorganise: a province splits, or a section moves to another
-region. The domain admin can move any level node **above the local church**
-under a different parent node.
+Denominations reorganise: a province splits, a section moves to another
+region, a church is handed to a new diocese. This is done in the app
+(Admin → **KLPT structure**, or the unit's own row for a province's admins)
+on the Structure screen (`/organisation/structure?domain=…&unit=…`), one
+step of the tree at a time.
 
-- Path: Org Structure → select the node → Edit → Change parent. Alternatively, create a new node and move child nodes to it one at a time or in bulk.
-- The new parent must be at `level_num - 1`. Levels cannot be skipped.
-- A node cannot move under itself or one of its descendants. The new parent must be in the same domain.
-- **Domain admin only.** Level admins cannot re-parent.
-- A confirmation dialog lists every affected sub-node before the move.
-- Member data, statistics and content associations update automatically. **Historical statistics stay attributed to the original node** for the period before the change.
-- The audit log records what moved, who moved it, when, and the previous parent.
-- Local churches are not re-parented. They move by church transfer.
+| Who | Can |
+| --- | --- |
+| The organisation's admins | Rename levels ("Province" → "Diocese", with the Swahili name); everything below. |
+| A unit's admins (`org_unit_roles` categories 1–3, at the unit or above) | Add units below it, rename them, close and reopen them, and move units and churches between units they also run. |
+
+Rules (`20261206090000_org_tree.sql`):
+
+- A new unit goes on the level directly below its parent. Churches are not added here: they come through the church request flow.
+- A unit or a church moves only under a unit at the level directly above it (`wrong_level` otherwise), so it can never move under itself. Moving needs the right to manage both where it is and where it goes; the top unit doesn't move.
+- A unit closes only when nothing active is below it (`has_units`). A church isn't closed here (`is_church`): its status is its own.
+- Moves are audited as `unit_moved` or `church_moved`, with the old and new parent. Memberships, teams and leaders stay with the church; leadership at the old province is not touched.
+- `my_admin_roles` lists `units`: the units (not churches) someone runs in an organisation they don't administer, so the hub can offer their part of the tree.
+
+Functions: `org_structure(p_domain, p_unit)`, `unit_move_targets`,
+`rename_level`, `save_unit`, `move_unit`, `close_unit`, `reopen_unit`.
+Server checks: `supabase/tests/org_tree.sql`.
+
+Not yet: adding or removing a level, merging two units, and moving a whole
+set of churches at once.

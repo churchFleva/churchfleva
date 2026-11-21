@@ -4,10 +4,12 @@ import '/onboarding/onboarding_repository.dart';
 import '/onboarding/supabase_onboarding_repository.dart';
 
 List<Map<String, dynamic>> _maps(Object? v) => [
-      for (final x in (v as List?) ?? const []) (x as Map).cast<String, dynamic>()
+      for (final x in (v as List?) ?? const [])
+        (x as Map).cast<String, dynamic>()
     ];
 
-List<String> _strings(Object? v) => [for (final x in (v as List?) ?? const []) '$x'];
+List<String> _strings(Object? v) =>
+    [for (final x in (v as List?) ?? const []) '$x'];
 
 /// Where the Directory starts for the signed-in person (`directory_home`).
 @immutable
@@ -82,6 +84,8 @@ class DirectoryChild {
     this.city = '',
     this.seniorPastor = '',
     this.churches = 0,
+    this.latitude,
+    this.longitude,
   });
 
   final String id;
@@ -90,6 +94,10 @@ class DirectoryChild {
   final String? churchId;
   final String city;
   final String seniorPastor;
+
+  /// Where it is, when known: for "how far is it".
+  final double? latitude;
+  final double? longitude;
 
   /// Verified churches in this part of the tree.
   final int churches;
@@ -104,6 +112,8 @@ class DirectoryChild {
         city: j['city'] as String? ?? '',
         seniorPastor: j['senior_pastor'] as String? ?? '',
         churches: (j['churches'] as num?)?.toInt() ?? 0,
+        latitude: (j['latitude'] as num?)?.toDouble(),
+        longitude: (j['longitude'] as num?)?.toDouble(),
       );
 }
 
@@ -133,7 +143,9 @@ class DirectoryTeam {
   factory DirectoryTeam.fromJson(Map<String, dynamic> j) => DirectoryTeam(
         id: j['id'] as String,
         name: j['name'] as String? ?? '',
-        leaders: [for (final l in _maps(j['leaders'])) DirectoryLeader.fromJson(l)],
+        leaders: [
+          for (final l in _maps(j['leaders'])) DirectoryLeader.fromJson(l)
+        ],
         members: (j['members'] as num?)?.toInt() ?? 0,
         schedule: j['schedule'] as String? ?? '',
         address: j['address'] as String? ?? '',
@@ -254,14 +266,24 @@ class DirectoryUnit {
       organisation: u['organisation'] as String? ?? '',
       path: [
         for (final p in _maps(j['path']))
-          (p['id'] as String, p['name'] as String? ?? '', p['level'] as String? ?? '')
+          (
+            p['id'] as String,
+            p['name'] as String? ?? '',
+            p['level'] as String? ?? ''
+          )
       ],
-      leaders: [for (final l in _maps(j['leaders'])) DirectoryLeader.fromJson(l)],
-      children: [for (final c in _maps(j['children'])) DirectoryChild.fromJson(c)],
+      leaders: [
+        for (final l in _maps(j['leaders'])) DirectoryLeader.fromJson(l)
+      ],
+      children: [
+        for (final c in _maps(j['children'])) DirectoryChild.fromJson(c)
+      ],
       church: church is Map
           ? DirectoryChurch.fromJson(church.cast<String, dynamic>())
           : null,
-      departments: [for (final t in _maps(j['departments'])) DirectoryTeam.fromJson(t)],
+      departments: [
+        for (final t in _maps(j['departments'])) DirectoryTeam.fromJson(t)
+      ],
       groups: [for (final t in _maps(j['groups'])) DirectoryTeam.fromJson(t)],
       cells: [for (final t in _maps(j['cells'])) DirectoryTeam.fromJson(t)],
       canManageLeaders: j['can_manage_leaders'] == true,
@@ -462,7 +484,11 @@ class DirectoryPerson {
       churchName: church is Map ? church['name'] as String? : null,
       titles: [
         for (final t in _maps(j['titles']))
-          (t['title'] as String? ?? '', t['unit_id'] as String? ?? '', t['unit'] as String? ?? '')
+          (
+            t['title'] as String? ?? '',
+            t['unit_id'] as String? ?? '',
+            t['unit'] as String? ?? ''
+          )
       ],
       leads: _strings(j['leads']),
       belongsTo: _strings(j['belongs_to']),
@@ -477,8 +503,11 @@ class DirectoryPerson {
       family: j['family'] is List
           ? [
               for (final f in _maps(j['family']))
-                (f['person_id'] as String?, f['name'] as String? ?? '',
-                    f['relationship'] as String? ?? '')
+                (
+                  f['person_id'] as String?,
+                  f['name'] as String? ?? '',
+                  f['relationship'] as String? ?? ''
+                )
             ]
           : null,
       hidden: (j['hidden'] as num?)?.toInt() ?? 0,
@@ -496,13 +525,22 @@ class DirectoryPerson {
       anniversary: j['anniversary'] as String?,
       work: [
         for (final w in _maps(j['work']))
-          (w['occupation'] as String? ?? '', w['employer'] as String? ?? '', w['status'] as String? ?? '',
-              w['current'] == true)
+          (
+            w['occupation'] as String? ?? '',
+            w['employer'] as String? ?? '',
+            w['status'] as String? ?? '',
+            w['current'] == true
+          )
       ],
       education: [
         for (final e in _maps(j['education']))
-          (e['level'] as String? ?? '', e['institution'] as String? ?? '', e['field'] as String? ?? '',
-              (e['year'] as num?)?.toInt(), e['current'] == true)
+          (
+            e['level'] as String? ?? '',
+            e['institution'] as String? ?? '',
+            e['field'] as String? ?? '',
+            (e['year'] as num?)?.toInt(),
+            e['current'] == true
+          )
       ],
       gifts: _strings(j['gifts']),
       skills: _strings(j['skills']),
@@ -522,16 +560,135 @@ class DirectoryPerson {
   }
 }
 
+/// What the Directory's search box found (`directory_search`).
+@immutable
+class DirectorySearchResult {
+  const DirectorySearchResult({
+    this.query = '',
+    this.places = const [],
+    this.churches = const [],
+    this.leaders = const [],
+    this.members = const [],
+  });
+
+  final String query;
+
+  /// Levels above a church: (unit id, name, level, parent).
+  final List<(String, String, String, String)> places;
+
+  /// (unit id, name, town, parent, is my church).
+  final List<(String, String, String, String, bool)> churches;
+
+  /// Titled people: (person id, name, title, where, how many more titles).
+  final List<(String, String, String, String, int)> leaders;
+
+  /// People of the viewer's own church with no title: (person id, name).
+  final List<(String, String)> members;
+
+  bool get isEmpty =>
+      places.isEmpty && churches.isEmpty && leaders.isEmpty && members.isEmpty;
+
+  factory DirectorySearchResult.fromJson(Map<String, dynamic> j) =>
+      DirectorySearchResult(
+        query: j['query'] as String? ?? '',
+        places: [
+          for (final x in _maps(j['places']))
+            (
+              x['id'] as String,
+              x['name'] as String? ?? '',
+              x['level'] as String? ?? '',
+              x['parent'] as String? ?? ''
+            )
+        ],
+        churches: [
+          for (final x in _maps(j['churches']))
+            (
+              x['unit_id'] as String,
+              x['name'] as String? ?? '',
+              x['city'] as String? ?? '',
+              x['parent'] as String? ?? '',
+              x['is_mine'] == true
+            )
+        ],
+        leaders: [
+          for (final x in _maps(j['leaders']))
+            (
+              x['person_id'] as String,
+              x['name'] as String? ?? '',
+              x['title'] as String? ?? '',
+              x['unit'] as String? ?? '',
+              (x['more'] as num?)?.toInt() ?? 0
+            )
+        ],
+        members: [
+          for (final x in _maps(j['members']))
+            (x['person_id'] as String, x['name'] as String? ?? '')
+        ],
+      );
+}
+
+/// A leader of one kind somewhere in part of the tree
+/// (`directory_leaders`): "all pastors in a province".
+@immutable
+class DirectoryRoleHolder {
+  const DirectoryRoleHolder({
+    this.personId,
+    required this.name,
+    required this.title,
+    this.titleSw,
+    required this.unitId,
+    required this.unit,
+    this.churchId,
+    this.level = '',
+    this.external = false,
+  });
+
+  final String? personId;
+  final String name;
+  final String title;
+  final String? titleSw;
+
+  /// Where they serve.
+  final String unitId;
+  final String unit;
+  final String? churchId;
+  final String level;
+  final bool external;
+
+  factory DirectoryRoleHolder.fromJson(Map<String, dynamic> j) =>
+      DirectoryRoleHolder(
+        personId: j['person_id'] as String?,
+        name: j['name'] as String? ?? '',
+        title: j['title'] as String? ?? '',
+        titleSw: j['title_sw'] as String?,
+        unitId: j['unit_id'] as String,
+        unit: j['unit'] as String? ?? '',
+        churchId: j['church_id'] as String?,
+        level: j['level'] as String? ?? '',
+        external: j['external'] == true,
+      );
+}
+
 /// The Directory (docs/directory.md).
 abstract class DirectoryRepository {
-  static DirectoryRepository get instance => OnboardingRepository.instance.isSample
-      ? SampleDirectoryRepository.shared
-      : SupabaseDirectoryRepository();
+  static DirectoryRepository get instance =>
+      OnboardingRepository.instance.isSample
+          ? SampleDirectoryRepository.shared
+          : SupabaseDirectoryRepository();
 
   Future<DirectoryHome> home();
   Future<DirectoryUnit> unit(String unitId);
   Future<List<DirectoryMember>> members(String churchId, {String? search});
   Future<DirectoryPerson> person(String personId);
+
+  /// Leaders of one [category] at [unitId] and everywhere below it
+  /// (pastoral_position, elder, deacon, oversight_episcopal,
+  /// administrative).
+  Future<List<DirectoryRoleHolder>> leadersOfKind(
+      String unitId, String category);
+
+  /// Churches, places and people matching every word of [query].
+  Future<DirectorySearchResult> search(String query);
 }
 
 class SupabaseDirectoryRepository implements DirectoryRepository {
@@ -551,9 +708,23 @@ class SupabaseDirectoryRepository implements DirectoryRepository {
   Future<List<DirectoryMember>> members(String churchId,
           {String? search}) async =>
       [
-        for (final m in _maps(await _db.rpc('directory_members',
-            {'p_church': churchId, 'p_search': search})))
+        for (final m in _maps(await _db.rpc(
+            'directory_members', {'p_church': churchId, 'p_search': search})))
           DirectoryMember.fromJson(m)
+      ];
+
+  @override
+  Future<DirectorySearchResult> search(String query) async =>
+      DirectorySearchResult.fromJson(
+          _map(await _db.rpc('directory_search', {'p_query': query})));
+
+  @override
+  Future<List<DirectoryRoleHolder>> leadersOfKind(
+          String unitId, String category) async =>
+      [
+        for (final l in _maps(_map(await _db.rpc('directory_leaders',
+            {'p_unit': unitId, 'p_category': category}))['leaders']))
+          DirectoryRoleHolder.fromJson(l)
       ];
 
   @override
@@ -585,15 +756,19 @@ class SampleDirectoryRepository implements DirectoryRepository {
       level: 'National',
       organisation: 'KLPT',
       leaders: [
-        _l('p-gideon', 'Gideon Mwakalinga', 'Presiding Bishop', 'oversight_episcopal'),
+        _l('p-gideon', 'Gideon Mwakalinga', 'Presiding Bishop',
+            'oversight_episcopal'),
         _l('p-lucy', 'Lucy Temba', 'General Secretary', 'administrative'),
         _l('p-abel', 'Abel Nyirenda', 'National Treasurer', 'administrative'),
       ],
       children: const [
         DirectoryChild(id: 'u-arusha', name: 'Arusha', level: 'Province'),
-        DirectoryChild(id: 'u-dar', name: 'Dar es Salaam', level: 'Province', churches: 3),
-        DirectoryChild(id: 'u-morogoro', name: 'Morogoro', level: 'Province', churches: 1),
-        DirectoryChild(id: 'u-pwani', name: 'Pwani', level: 'Province', churches: 1),
+        DirectoryChild(
+            id: 'u-dar', name: 'Dar es Salaam', level: 'Province', churches: 3),
+        DirectoryChild(
+            id: 'u-morogoro', name: 'Morogoro', level: 'Province', churches: 1),
+        DirectoryChild(
+            id: 'u-pwani', name: 'Pwani', level: 'Province', churches: 1),
       ],
     ),
     'u-dar': DirectoryUnit(
@@ -613,21 +788,27 @@ class SampleDirectoryRepository implements DirectoryRepository {
             level: 'Church',
             churchId: _boko,
             city: 'Boko, Dar es Salaam',
-            seniorPastor: 'Samson Mollel'),
+            seniorPastor: 'Samson Mollel',
+            latitude: -6.6431,
+            longitude: 39.1786),
         DirectoryChild(
             id: 'u-kinondoni',
             name: 'KLPT Kinondoni',
             level: 'Church',
             churchId: 'c-kinondoni',
             city: 'Kinondoni, Dar es Salaam',
-            seniorPastor: 'Daniel Mushi'),
+            seniorPastor: 'Daniel Mushi',
+            latitude: -6.7735,
+            longitude: 39.247),
         DirectoryChild(
             id: 'u-mbezi',
             name: 'KLPT Mbezi Beach',
             level: 'Church',
             churchId: 'c-mbezi',
             city: 'Mbezi Beach, Dar es Salaam',
-            seniorPastor: 'Ruth Kimaro'),
+            seniorPastor: 'Ruth Kimaro',
+            latitude: -6.7208,
+            longitude: 39.221),
       ],
     ),
     _bokoUnit: DirectoryUnit(
@@ -706,18 +887,26 @@ class SampleDirectoryRepository implements DirectoryRepository {
   };
 
   static const _members = [
-    DirectoryMember(personId: 'p-agnes', name: 'Agnes Mushi', titles: ['Church Secretary']),
+    DirectoryMember(
+        personId: 'p-agnes', name: 'Agnes Mushi', titles: ['Church Secretary']),
     DirectoryMember(personId: 'p-anna', name: 'Anna Mushi', isMe: true),
     DirectoryMember(personId: 'p-baraka', name: 'Baraka Minja'),
     DirectoryMember(personId: 'p-daudi', name: 'Daudi Swai', titles: ['Elder']),
-    DirectoryMember(personId: 'p-grace', name: 'Grace Anna Mollel', titles: ['Elder']),
-    DirectoryMember(personId: 'p-halima', name: 'Halima Juma'),
-    DirectoryMember(personId: 'p-joseph', name: 'Joseph Mollel', titles: ['Deacon']),
-    DirectoryMember(personId: 'p-neema', name: 'Neema Kileo', titles: ['Deacon']),
-    DirectoryMember(personId: 'p-peter', name: 'Peter Swai'),
-    DirectoryMember(personId: 'p-ruth', name: 'Ruth Mbwambo', titles: ['Assistant Pastor']),
     DirectoryMember(
-        personId: 'p-samson', name: 'Samson Mollel', titles: ['Senior Pastor'], isAdmin: true),
+        personId: 'p-grace', name: 'Grace Anna Mollel', titles: ['Elder']),
+    DirectoryMember(personId: 'p-halima', name: 'Halima Juma'),
+    DirectoryMember(
+        personId: 'p-joseph', name: 'Joseph Mollel', titles: ['Deacon']),
+    DirectoryMember(
+        personId: 'p-neema', name: 'Neema Kileo', titles: ['Deacon']),
+    DirectoryMember(personId: 'p-peter', name: 'Peter Swai'),
+    DirectoryMember(
+        personId: 'p-ruth', name: 'Ruth Mbwambo', titles: ['Assistant Pastor']),
+    DirectoryMember(
+        personId: 'p-samson',
+        name: 'Samson Mollel',
+        titles: ['Senior Pastor'],
+        isAdmin: true),
   ];
 
   static const _people = {
@@ -729,19 +918,31 @@ class SampleDirectoryRepository implements DirectoryRepository {
       churchName: 'KLPT Bethelehemu Boko',
       titles: [('Elder', _bokoUnit, 'KLPT Bethelehemu Boko')],
       pastRoles: [('Deacon', 'KLPT Bethelehemu Boko', null, null)],
-      bio: 'Mother of three, elder at Boko, and a nurse at Mwananyamala hospital.',
+      bio:
+          'Mother of three, elder at Boko, and a nurse at Mwananyamala hospital.',
       verifiedMember: true,
       maritalStatus: ('widowed', 'Widowed', 'Mjane'),
       work: [('Nurse', 'Mwananyamala Hospital', 'Employed', true)],
-      education: [('Diploma', 'Muhimbili College of Health', 'Nursing', 2012, false)],
+      education: [
+        ('Diploma', 'Muhimbili College of Health', 'Nursing', 2012, false)
+      ],
       gifts: ['Healing', 'Mercy'],
       skills: ['Counselling', 'First aid'],
       hobbies: ['Gardening'],
       roles: [
-        ProfileRole(title: 'Elder', where: 'KLPT Bethelehemu Boko', unitId: _bokoUnit, level: 'Church',
+        ProfileRole(
+            title: 'Elder',
+            where: 'KLPT Bethelehemu Boko',
+            unitId: _bokoUnit,
+            level: 'Church',
             levelType: 'local_church'),
-        ProfileRole(title: 'Member', where: 'Evangelism', level: 'Team', levelType: 'team',
-            teamKind: 'department', teamId: 'd-evangelism'),
+        ProfileRole(
+            title: 'Member',
+            where: 'Evangelism',
+            level: 'Team',
+            levelType: 'team',
+            teamKind: 'department',
+            teamId: 'd-evangelism'),
       ],
       teamsCount: 2,
       belongsTo: ['Evangelism', 'Morning Star'],
@@ -774,7 +975,11 @@ class SampleDirectoryRepository implements DirectoryRepository {
       education: [('Masters', 'Tumaini University', 'Theology', 2004, false)],
       gifts: ['Leadership', 'Teaching', 'Wisdom'],
       roles: [
-        ProfileRole(title: 'Presiding Bishop', where: 'KLPT Tanzania', unitId: 'u-national', level: 'National',
+        ProfileRole(
+            title: 'Presiding Bishop',
+            where: 'KLPT Tanzania',
+            unitId: 'u-national',
+            level: 'National',
             levelType: 'headquarters'),
       ],
       phone: '+255754000301',
@@ -803,6 +1008,96 @@ class SampleDirectoryRepository implements DirectoryRepository {
     final u = _units[unitId];
     if (u == null) throw const OnboardingException('not_found');
     return u;
+  }
+
+  @override
+  Future<DirectorySearchResult> search(String query) async {
+    await Future<void>.delayed(_delay);
+    final words = query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.join().length < 2) return DirectorySearchResult(query: query);
+    bool all(String text) => words.every(text.toLowerCase().contains);
+    final places = <(String, String, String, String)>[];
+    final churches = <(String, String, String, String, bool)>[];
+    final leaders = <String, (String, String, String, String, int)>{};
+    void walk(String id, String parent) {
+      final u = _units[id];
+      if (u != null) {
+        if (u.church == null && all(u.name)) {
+          places.add((u.id, u.name, u.level, parent));
+        }
+        for (final l in u.leaders) {
+          if (l.personId == null || !all('${l.name} ${l.title} ${u.name}')) {
+            continue;
+          }
+          final had = leaders[l.personId!];
+          leaders[l.personId!] = had == null
+              ? (l.personId!, l.name, l.title, u.name, 0)
+              : (had.$1, had.$2, had.$3, had.$4, had.$5 + 1);
+        }
+      }
+      for (final c in u?.children ?? const <DirectoryChild>[]) {
+        if (c.isChurch && all('${c.name} ${c.city}')) {
+          churches.add((c.id, c.name, c.city, u!.name, c.churchId == _boko));
+        }
+        walk(c.id, u!.name);
+      }
+    }
+
+    walk('u-national', '');
+    churches
+        .sort((a, b) => a.$5 == b.$5 ? a.$2.compareTo(b.$2) : (a.$5 ? -1 : 1));
+    final titled = {
+      for (final m in _members)
+        if (m.titles.isNotEmpty) m.personId
+    };
+    return DirectorySearchResult(
+      query: query,
+      places: places,
+      churches: churches,
+      leaders: leaders.values.toList()..sort((a, b) => a.$2.compareTo(b.$2)),
+      members: [
+        for (final m in _members)
+          if (!titled.contains(m.personId) &&
+              !leaders.containsKey(m.personId) &&
+              all(m.name))
+            (m.personId, m.name)
+      ],
+    );
+  }
+
+  @override
+  Future<List<DirectoryRoleHolder>> leadersOfKind(
+      String unitId, String category) async {
+    await Future<void>.delayed(_delay);
+    final out = <DirectoryRoleHolder>[];
+    void walk(String id) {
+      final u = _units[id];
+      if (u == null) return;
+      for (final l in u.leaders) {
+        if (l.category == category) {
+          out.add(DirectoryRoleHolder(
+            personId: l.personId,
+            name: l.name,
+            title: l.title,
+            titleSw: l.titleSw,
+            unitId: u.id,
+            unit: u.name,
+            churchId: u.church?.id,
+            level: u.level,
+          ));
+        }
+      }
+      for (final c in u.children) {
+        walk(c.id);
+      }
+    }
+
+    walk(unitId);
+    return out;
   }
 
   @override

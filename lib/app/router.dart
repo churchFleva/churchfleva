@@ -8,8 +8,12 @@ import '/admin/church_people_screen.dart';
 import '/directory/directory_screens.dart';
 import '/leadership/leadership_history_screen.dart';
 import '/leadership/leadership_screens.dart';
+import '/members/household_screens.dart';
+import '/structure/structure_screens.dart';
+import '/committees/committee_screens.dart';
 import '/members/member_screens.dart';
 import '/teams/team_screens.dart';
+import '/teams/zones_screens.dart';
 import '/auth/auth_user.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -99,6 +103,10 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const DirectoryUnitScreen()),
       route(DirectoryMembersScreen.routeName, DirectoryMembersScreen.routePath,
           () => const DirectoryMembersScreen()),
+      route(DirectorySearchScreen.routeName, DirectorySearchScreen.routePath,
+          () => const DirectorySearchScreen()),
+      route(DirectoryLeadersScreen.routeName, DirectoryLeadersScreen.routePath,
+          () => const DirectoryLeadersScreen()),
       route(DirectoryPersonScreen.routeName, DirectoryPersonScreen.routePath,
           () => const DirectoryPersonScreen()),
       // Teams: see docs/teams.md.
@@ -108,6 +116,10 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const TeamDetailScreen()),
       route(TeamFormScreen.routeName, TeamFormScreen.routePath,
           () => const TeamFormScreen()),
+      route(ZonesScreen.routeName, ZonesScreen.routePath,
+          () => const ZonesScreen()),
+      route(SplitCellScreen.routeName, SplitCellScreen.routePath,
+          () => const SplitCellScreen()),
       route(MinistriesScreen.routeName, MinistriesScreen.routePath,
           () => const MinistriesScreen()),
       // Members: see docs/membership.md.
@@ -117,14 +129,31 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const MemberFormScreen()),
       route(PrivacyScreen.routeName, PrivacyScreen.routePath,
           () => const PrivacyScreen()),
+      route(CommitteesScreen.routeName, CommitteesScreen.routePath,
+          () => const CommitteesScreen()),
+      route(CommitteeScreen.routeName, CommitteeScreen.routePath,
+          () => const CommitteeScreen()),
+      route(StructureScreen.routeName, StructureScreen.routePath,
+          () => const StructureScreen()),
+      route(HouseholdsScreen.routeName, HouseholdsScreen.routePath,
+          () => const HouseholdsScreen()),
+      route(HouseholdScreen.routeName, HouseholdScreen.routePath,
+          () => const HouseholdScreen()),
+      route(
+          OrganisationTransfersScreen.routeName,
+          OrganisationTransfersScreen.routePath,
+          () => const OrganisationTransfersScreen()),
       // Leadership: see docs/leadership.md.
       route(LeadershipScreen.routeName, LeadershipScreen.routePath,
           () => const LeadershipScreen()),
-      route(LeadershipHistoryScreen.routeName, LeadershipHistoryScreen.routePath,
+      route(
+          LeadershipHistoryScreen.routeName,
+          LeadershipHistoryScreen.routePath,
           () => const LeadershipHistoryScreen()),
       route(LeadershipTitlesScreen.routeName, LeadershipTitlesScreen.routePath,
           () => const LeadershipTitlesScreen()),
-      route(OrganisationAdminsScreen.routeName,
+      route(
+          OrganisationAdminsScreen.routeName,
           OrganisationAdminsScreen.routePath,
           () => const OrganisationAdminsScreen()),
       route(ChurchModulesScreen.routeName, ChurchModulesScreen.routePath,
