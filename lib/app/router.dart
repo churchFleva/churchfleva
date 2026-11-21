@@ -7,6 +7,7 @@ import '/admin/admin_screens.dart';
 import '/admin/church_people_screen.dart';
 import '/directory/directory_screens.dart';
 import '/leadership/leadership_screens.dart';
+import '/members/member_screens.dart';
 import '/auth/auth_user.dart';
 import '/modules/church_modules_screen.dart';
 import '/modules/organisation_modules_screen.dart';
@@ -98,6 +99,13 @@ GoRouter createRouter(AppStateNotifier appState) {
           () => const DirectoryMembersScreen()),
       route(DirectoryPersonScreen.routeName, DirectoryPersonScreen.routePath,
           () => const DirectoryPersonScreen()),
+      // Members: see docs/membership.md.
+      route(MemberScreen.routeName, MemberScreen.routePath,
+          () => const MemberScreen()),
+      route(MemberFormScreen.routeName, MemberFormScreen.routePath,
+          () => const MemberFormScreen()),
+      route(PrivacyScreen.routeName, PrivacyScreen.routePath,
+          () => const PrivacyScreen()),
       // Leadership: see docs/leadership.md.
       route(LeadershipScreen.routeName, LeadershipScreen.routePath,
           () => const LeadershipScreen()),

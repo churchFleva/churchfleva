@@ -398,6 +398,16 @@ class SampleAdminRepository implements AdminRepository {
             personId: 'p-peter', name: 'Peter Swai', contact: '+255713000999'),
       ],
       canRemoveLast: true,
+      transfersIn: [
+        TransferIn(
+          id: 'tr-esther',
+          personId: 'p-esther-k',
+          name: 'Esther Wambura Njau',
+          from: 'KLPT Kinondoni',
+          reason: 'Moved to Boko after her wedding',
+          phone: '+255754000555',
+        ),
+      ],
     );
     _admins
       ..clear()
@@ -613,12 +623,11 @@ class SampleAdminRepository implements AdminRepository {
       {String? reason}) async {
     await Future<void>.delayed(_delay);
     final r = _people.joining.firstWhere((j) => j.membershipId == membershipId);
-    _people = ChurchPeople(
+    _people = _people.copyWith(
       joining: [
         for (final j in _people.joining)
           if (j.membershipId != membershipId) j
       ],
-      claims: _people.claims,
       members: [
         ..._people.members,
         if (approve) ...[
@@ -628,7 +637,6 @@ class SampleAdminRepository implements AdminRepository {
                 personId: 'p-$d', name: d, contact: '', hasLogin: false),
         ],
       ],
-      canRemoveLast: _people.canRemoveLast,
     );
   }
 
@@ -636,15 +644,10 @@ class SampleAdminRepository implements AdminRepository {
   Future<void> decideClaim(String claimId, bool approve,
       {String? reason}) async {
     await Future<void>.delayed(_delay);
-    _people = ChurchPeople(
-      joining: _people.joining,
-      claims: [
-        for (final c in _people.claims)
-          if (c.id != claimId) c
-      ],
-      members: _people.members,
-      canRemoveLast: _people.canRemoveLast,
-    );
+    _people = _people.copyWith(claims: [
+      for (final c in _people.claims)
+        if (c.id != claimId) c
+    ]);
   }
 
   @override
@@ -654,14 +657,26 @@ class SampleAdminRepository implements AdminRepository {
     final m = _people.members.firstWhere((m) => m.personId == personId,
         orElse: () => throw const OnboardingException('not_member'));
     if (admin && !m.hasLogin) throw const OnboardingException('no_login');
-    _people = ChurchPeople(
-      joining: _people.joining,
-      claims: _people.claims,
-      members: [
-        for (final x in _people.members)
-          x.personId == personId ? x.copyWith(isAdmin: admin) : x
+    _people = _people.copyWith(members: [
+      for (final x in _people.members)
+        x.personId == personId ? x.copyWith(isAdmin: admin) : x
+    ]);
+  }
+
+  /// A transfer decided in the sample members repository: it leaves the
+  /// list, and an accepted one joins the members.
+  void transferDecided(String id, bool accepted) {
+    final t = _people.transfersIn.where((t) => t.id == id).firstOrNull;
+    if (t == null) return;
+    _people = _people.copyWith(
+      transfersIn: [
+        for (final x in _people.transfersIn)
+          if (x.id != id) x
       ],
-      canRemoveLast: _people.canRemoveLast,
+      members: [
+        ..._people.members,
+        if (accepted) ChurchMember(personId: t.personId, name: t.name, contact: t.phone),
+      ],
     );
   }
 }

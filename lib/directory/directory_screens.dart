@@ -9,6 +9,7 @@ import '/onboarding/onboarding_repository.dart';
 import '/onboarding/onboarding_routes.dart';
 import '/onboarding/onboarding_session.dart';
 import '/leadership/leadership_screens.dart';
+import '/members/member_screens.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
 import 'directory_repository.dart';
 
@@ -324,6 +325,14 @@ class _DirectoryPersonScreenState extends State<DirectoryPersonScreen> {
               ),
             ],
           ),
+          if (p.isMe) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => context.pushNamed(PrivacyScreen.routeName),
+              icon: const Icon(Icons.lock_outline_rounded),
+              label: Text(tr(context, 'Who sees my details', 'Nani anaona taarifa zangu')),
+            ),
+          ],
           if (p.bio.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(p.bio, style: TextStyle(color: c.text, fontSize: 14.5, height: 1.4)),

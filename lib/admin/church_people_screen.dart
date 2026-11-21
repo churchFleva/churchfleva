@@ -8,6 +8,8 @@ import '/onboarding/onboarding_session.dart';
 import '/onboarding/widgets/onboarding_ui.dart';
 import 'admin_repository.dart';
 import 'admin_screens.dart';
+import '/members/member_screens.dart';
+import '/members/members_repository.dart';
 
 /// A church's people (docs/modules.md, "Admin tools"): requests to join,
 /// "Is this you?" claims, and the members, where admins make other members
@@ -52,7 +54,8 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
   }
 
   Future<void> _load() async {
-    final people = await runGuarded(context, () => _repo.churchPeople(_churchId));
+    final people =
+        await runGuarded(context, () => _repo.churchPeople(_churchId));
     if (mounted) setState(() => _people = people ?? const ChurchPeople());
   }
 
@@ -117,9 +120,7 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
               ? tr(context, 'Stop being an admin?', 'Uache kuwa msimamizi?')
               : tr(context, 'Remove ${m.name} as admin?',
                   'Mwondoe ${m.name} kama msimamizi?')),
-          content: Text(tr(
-              context,
-              'They stay a member of the church.',
+          content: Text(tr(context, 'They stay a member of the church.',
               'Wanabaki kuwa washirika wa kanisa.')),
           actions: [
             TextButton(
@@ -179,6 +180,56 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
             child: Center(child: CircularProgressIndicator()),
           )
         else ...[
+          OutlinedButton.icon(
+            onPressed: () async {
+              await context.pushNamed(MemberFormScreen.routeName,
+                  queryParameters: {'church': _churchId});
+              if (mounted) _load();
+            },
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: Text(tr(context, 'Add a member without the app',
+                'Ongeza mshirika asiye na programu')),
+          ),
+          const SizedBox(height: 8),
+          if (people.transfersIn.isNotEmpty) ...[
+            _Heading(tr(context, 'Moving here', 'Wanahamia hapa'),
+                people.transfersIn.length),
+            for (final t in people.transfersIn)
+              _card(
+                id: t.id,
+                approveLabel: tr(context, 'Accept', 'Kubali'),
+                onApprove: () => _decideTransfer(t, true),
+                onDecline: () => _decideTransfer(t, false),
+                children: [
+                  Text(t.name,
+                      style: TextStyle(
+                          color: OnbColors.of(context).text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700)),
+                  Text(tr(context, 'From ${t.from}', 'Kutoka ${t.from}'),
+                      style: TextStyle(
+                          color: OnbColors.of(context).muted, fontSize: 13.5)),
+                  if (t.phone.isNotEmpty)
+                    Text(t.phone,
+                        style: TextStyle(
+                            color: OnbColors.of(context).muted,
+                            fontSize: 13.5)),
+                  if (t.reason.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('"${t.reason}"',
+                          style: TextStyle(
+                              color: OnbColors.of(context).text, fontSize: 14)),
+                    ),
+                  if (t.previous > 0)
+                    Text(
+                        tr(context, 'Moved ${t.previous} times before',
+                            'Amehama mara ${t.previous} kabla'),
+                        style: TextStyle(
+                            color: OnbColors.of(context).muted, fontSize: 13)),
+                ],
+              ),
+          ],
           if (people.joining.isNotEmpty) ...[
             _Heading(tr(context, 'Waiting to join', 'Wanasubiri kujiunga'),
                 people.joining.length),
@@ -212,13 +263,47 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
                     .toLowerCase()
                     .contains(_search.text.trim().toLowerCase()))
               _memberRow(m),
+          if (people.transfersOut.isNotEmpty) ...[
+            _Heading(tr(context, 'Moving away', 'Wanahama'),
+                people.transfersOut.length),
+            for (final t in people.transfersOut)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(t.name),
+                subtitle: Text(tr(context, 'To ${t.to}: waiting for them',
+                    'Kwenda ${t.to}: wanasubiri')),
+                trailing: _busy.contains(t.id)
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : TextButton(
+                        onPressed: () => _cancelTransfer(t),
+                        child: Text(tr(context, 'Cancel', 'Ghairi'))),
+              ),
+          ],
+          if (people.suspended.isNotEmpty) ...[
+            _Heading(tr(context, 'Suspended', 'Waliosimamishwa'),
+                people.suspended.length),
+            for (final (id, name, reason) in people.suspended)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(name),
+                subtitle: reason.isEmpty ? null : Text(reason),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => _openMember(id),
+              ),
+          ],
         ],
       ],
     );
   }
 
-  Widget _card({required String id, required List<Widget> children,
-      required String approveLabel, required VoidCallback onApprove,
+  Widget _card(
+      {required String id,
+      required List<Widget> children,
+      required String approveLabel,
+      required VoidCallback onApprove,
       required VoidCallback onDecline}) {
     final c = OnbColors.of(context);
     final busy = _busy.contains(id);
@@ -322,112 +407,158 @@ class _ChurchPeopleScreenState extends State<ChurchPeopleScreen> {
           Text(cl.claimantContact,
               style: TextStyle(color: c.muted, fontSize: 13.5)),
         switch (cl.check) {
-          ClaimCheck.dateOfBirth => fact(true,
+          ClaimCheck.dateOfBirth => fact(
+              true,
               tr(context, 'Their date of birth matched.',
                   'Tarehe yao ya kuzaliwa imelingana.')),
-          ClaimCheck.phoneLast4 => fact(true,
+          ClaimCheck.phoneLast4 => fact(
+              true,
               tr(context, 'The last 4 digits of their phone matched.',
                   'Tarakimu 4 za mwisho za simu zimelingana.')),
-          ClaimCheck.none => fact(false,
+          ClaimCheck.none => fact(
+              false,
               tr(context, 'Nothing could be checked. Call them first.',
                   'Hakuna kilichoweza kuhakikiwa. Wapigie kwanza.')),
         },
         if (cl.verifiedPhone)
-          fact(true,
+          fact(
+              true,
               tr(context, 'They signed in with the phone on the record.',
                   'Wameingia kwa simu iliyo kwenye kumbukumbu.')),
         if (cl.genderMatches == false)
-          fact(false,
+          fact(
+              false,
               tr(context, "The gender they gave doesn't match the record.",
                   'Jinsia waliyotoa hailingani na kumbukumbu.')),
       ],
     );
   }
 
+  Future<void> _openMember(String personId) async {
+    await context.pushNamed(MemberScreen.routeName,
+        queryParameters: {'church': _churchId, 'person': personId});
+    if (mounted) _load();
+  }
+
+  Future<void> _decideTransfer(TransferIn t, bool approve) async {
+    String? reason;
+    if (!approve) {
+      final answer = await confirmDecline(context, t.name);
+      if (answer == null || !mounted) return;
+      reason = answer.$2;
+      if ((reason ?? '').length < 3) {
+        _say('Please give a reason: ${t.from} will see it.',
+            'Tafadhali toa sababu: ${t.from} wataiona.');
+        return;
+      }
+    }
+    if (await _run(
+        t.id,
+        () => MembersRepository.instance
+            .decideTransfer(t.id, approve, reason: reason))) {
+      approve
+          ? _say('${t.name} is now a member here.',
+              '${t.name} sasa ni mshirika hapa.')
+          : _say('Declined. ${t.from} will see why.',
+              'Imekataliwa. ${t.from} wataona sababu.');
+    }
+  }
+
+  Future<void> _cancelTransfer(TransferOut t) async {
+    if (await _run(
+        t.id, () => MembersRepository.instance.cancelTransfer(t.id))) {
+      _say('Transfer cancelled.', 'Uhamisho umeghairiwa.');
+    }
+  }
+
   Widget _memberRow(ChurchMember m) {
     final c = OnbColors.of(context);
     final busy = _busy.contains(m.personId);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration:
-          BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      m.isMe
-                          ? tr(context, '${m.name} (you)', '${m.name} (wewe)')
-                          : m.name,
-                      style: TextStyle(
-                          color: c.text,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600),
-                    ),
-                    if (m.isAdmin)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: c.primary
-                              .withValues(alpha: c.isDark ? 0.25 : 0.1),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(tr(context, 'Admin', 'Msimamizi'),
-                            style: TextStyle(
-                                color: c.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600)),
+    return InkWell(
+      onTap: () => _openMember(m.personId),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration:
+            BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        m.isMe
+                            ? tr(context, '${m.name} (you)', '${m.name} (wewe)')
+                            : m.name,
+                        style: TextStyle(
+                            color: c.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600),
                       ),
-                  ],
-                ),
-                Text(
-                  m.hasLogin
-                      ? m.contact
-                      : tr(context, "Doesn't use the app yet",
-                          'Bado hatumii programu'),
-                  style: TextStyle(color: c.muted, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          if (busy)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (m.hasLogin || m.isAdmin)
-            PopupMenuButton<bool>(
-              tooltip: tr(context, 'Options', 'Chaguo'),
-              icon: Icon(Icons.more_vert_rounded, color: c.muted),
-              onSelected: (admin) => _setAdmin(m, admin),
-              itemBuilder: (context) => [
-                if (m.isAdmin)
-                  PopupMenuItem(
-                    value: false,
-                    child: Text(m.isMe
-                        ? tr(context, 'Stop being an admin',
-                            'Acha kuwa msimamizi')
-                        : tr(context, 'Remove as admin',
-                            'Ondoa kama msimamizi')),
-                  )
-                else
-                  PopupMenuItem(
-                    value: true,
-                    child: Text(tr(context, 'Make admin', 'Mfanye msimamizi')),
+                      if (m.isAdmin)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.primary
+                                .withValues(alpha: c.isDark ? 0.25 : 0.1),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(tr(context, 'Admin', 'Msimamizi'),
+                              style: TextStyle(
+                                  color: c.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                    ],
                   ),
-              ],
+                  Text(
+                    m.hasLogin
+                        ? m.contact
+                        : tr(context, "Doesn't use the app yet",
+                            'Bado hatumii programu'),
+                    style: TextStyle(color: c.muted, fontSize: 13),
+                  ),
+                ],
+              ),
             ),
-        ],
+            if (busy)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else if (m.hasLogin || m.isAdmin)
+              PopupMenuButton<bool>(
+                tooltip: tr(context, 'Options', 'Chaguo'),
+                icon: Icon(Icons.more_vert_rounded, color: c.muted),
+                onSelected: (admin) => _setAdmin(m, admin),
+                itemBuilder: (context) => [
+                  if (m.isAdmin)
+                    PopupMenuItem(
+                      value: false,
+                      child: Text(m.isMe
+                          ? tr(context, 'Stop being an admin',
+                              'Acha kuwa msimamizi')
+                          : tr(context, 'Remove as admin',
+                              'Ondoa kama msimamizi')),
+                    )
+                  else
+                    PopupMenuItem(
+                      value: true,
+                      child:
+                          Text(tr(context, 'Make admin', 'Mfanye msimamizi')),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
